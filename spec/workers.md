@@ -4,17 +4,19 @@ Every worker comes from a preset. A pool is one account's usage limit, shared by
 
 ## Presets and workers
 
-| Rule                    | When                                                                    | Then                                                                                                               |
-| ----------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `worker.counts`         | The factory turns on                                                    | Each preset runs its `workers` count, 1 by default; the run's own counts (`--workers ID=N`) override the settings' |
-| `worker.settings-order` | Untiered work is ready                                                  | It goes to the first free worker in settings order, presets that serve roles included                              |
-| `worker.pinned-only`    | A preset runs 0 workers in the queue, or is marked for pinned jobs only | Its workers take only jobs pinned to them, never the queue's or their role's                                       |
-| `worker.pin-fallback`   | A job is pinned to a worker the run doesn't have                        | It runs on a free worker of the same agent, with the pin's model and effort                                        |
-| `worker.tuning`         | A worker takes a job                                                    | It runs the worker's model and effort, unless the job has its own                                                  |
-| `worker.agent-sticks`   | A job has started on an agent                                           | It keeps that agent: its retry runs there too, and only you can move it                                            |
-| `worker.reassign`       | You reassign a job that already has a session with context              | Factory warns that the session is dropped and the job starts fresh, then does so                                   |
-| `worker.agent-missing`  | A job is for an agent outside the run                                   | It waits until that agent runs                                                                                     |
-| `worker.old-settings`   | Settings from before presets (`agents`) are read                        | The run's agents become the first presets, merged with their tuning                                                |
+| Rule                    | When                                                                    | Then                                                                                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker.counts`         | The factory turns on                                                    | Each preset runs its `workers` count, 1 by default; the run's own counts (`--workers ID=N`) override the settings'                                                  |
+| `worker.settings-order` | Untiered work is ready                                                  | It goes to the first free worker in settings order, presets that serve roles included                                                                               |
+| `worker.pinned-only`    | A preset runs 0 workers in the queue, or is marked for pinned jobs only | Its workers take only jobs pinned to them, never the queue's or their role's                                                                                        |
+| `worker.pin-fallback`   | A job is pinned to a worker the run doesn't have                        | It runs on a free worker of the same agent, with the pin's model and effort                                                                                         |
+| `worker.tuning`         | A worker takes a job                                                    | It runs the worker's model and effort, unless the job has its own                                                                                                   |
+| `worker.agent-sticks`   | A job has started on an agent                                           | It keeps that agent: its retry runs there too, and only you can move it                                                                                             |
+| `worker.reassign`       | You reassign a job that already has a session with context              | Factory warns that the session is dropped and the job starts fresh, then does so                                                                                    |
+| `worker.agent-missing`  | A job is for an agent outside the run                                   | It waits until that agent runs                                                                                                                                      |
+| `worker.old-settings`   | Settings from before presets (`agents`) are read                        | The run's agents become the first presets, merged with their tuning                                                                                                 |
+| `worker.job-failures`   | Jobs fail, even several times in quick succession                       | The jobs keep their normal failure and retry policy; the worker can take later jobs                                                                                 |
+| `worker.fault`          | Claude reports an authentication fault                                  | The worker pauses with the reason and the job keeps its session without spending an attempt; Resume wakes the same worker, which pauses again if the fault persists |
 
 ## Roles
 
@@ -38,7 +40,6 @@ Every worker comes from a preset. A pool is one account's usage limit, shared by
 | `limit.keeps-session`    | An agent hits a usage limit after it made progress, in that turn or an earlier one | The session is kept and resumes after the reset                                                                              |
 | `limit.count-once`       | Several workers of a sleeping pool hit the limit                                   | It counts once                                                                                                               |
 | `limit.off`              | No worker of any pool is left                                                      | The factory turns off                                                                                                        |
-| `limit.quick-failures`   | A worker fails three times in a row quickly                                        | It stops, so a broken login can't burn through the queue                                                                     |
 | `limit.classify`         | An agent exits                                                                     | The exit code and the end of its log decide whether it hit a limit, failed, or finished                                      |
 | `limit.until`            | The run has `--until HH:MM`                                                        | Nothing new starts after that time; work already running finishes                                                            |
 
@@ -55,17 +56,17 @@ Every worker comes from a preset. A pool is one account's usage limit, shared by
 
 ## Worktrees
 
-| Rule                     | When                                                                   | Then                                                                                                       |
-| ------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `worktree.reuse`         | A worker takes a job in a repo                                         | It borrows a free worktree from that repo's pool, so installed dependencies survive from job to job        |
-| `worktree.own`           | Several workers work one repo                                          | Each has its own worktree; no two workers share a checkout                                                 |
-| `worktree.same-label`    | Two repos share a label                                                | They get worktrees of their own                                                                            |
-| `worktree.reset`         | A job starts in a worktree                                             | It is reset to the job's base; untracked files go, ignored ones stay                                       |
-| `worktree.keep-work`     | An agent leaves commits or changes unpushed                            | They are saved to `factory/<job>-<attempt>` before the reset                                               |
-| `worktree.held`          | A job waits for an answer or a reset                                   | Its worktree stays with it                                                                                 |
-| `worktree.setup-fails`   | A repo can't be set up                                                 | The job fails with the reason in its log                                                                   |
-| `worktree.identity`      | No Git identity is configured, neither in Settings → GitHub nor in Git | Factory reports a setup error before launching the agent; a retry after it's fixed uses the saved identity |
-| `worktree.user-checkout` | Any job runs                                                           | Your own checkout is never touched                                                                         |
+| Rule                     | When                                                                   | Then                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `worktree.reuse`         | A worker takes a job in a repo                                         | It borrows a free worktree from that repo's pool, so installed dependencies survive from job to job                                      |
+| `worktree.own`           | Several workers work one repo                                          | Each has its own worktree; no two workers share a checkout                                                                               |
+| `worktree.same-label`    | Two repos share a label                                                | They get worktrees of their own                                                                                                          |
+| `worktree.reset`         | A job starts in a worktree                                             | It is reset to the job's base; untracked files go, ignored ones stay                                                                     |
+| `worktree.keep-work`     | An agent leaves commits or changes unpushed                            | They are saved to `factory/<job>-<attempt>` before the reset                                                                             |
+| `worktree.held`          | A job waits for an answer or a reset                                   | Its worktree stays with it                                                                                                               |
+| `worktree.setup-fails`   | A repo can't be set up                                                 | The job fails with the reason in its log                                                                                                 |
+| `worktree.identity`      | No Git identity is configured, neither in Settings → GitHub nor in Git | Factory holds the repo's coding jobs with a setup reason before launching agents, then queues them again once the identity is configured |
+| `worktree.user-checkout` | Any job runs                                                           | Your own checkout is never touched                                                                                                       |
 
 ## What runs at once
 
