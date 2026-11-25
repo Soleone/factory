@@ -24,7 +24,7 @@ import type { Job } from "../src/backend/types.ts";
 import { scratch, NOW, MINUTE, item } from "./harness.ts";
 
 describe("limit messages", () => {
-  test("reset times in every format the agents print", () => {
+  test("limit.reset: reset times in every format the agents print", () => {
     expect(resetTime("Claude AI usage limit reached|1794801600", NOW)).toBe(1794801600_000);
     expect(resetTime("You've hit your session limit · resets 3pm (Europe/Berlin)", NOW)).toBe(
       Date.parse("2026-11-16T14:00:00Z"),
@@ -57,12 +57,12 @@ describe("limit messages", () => {
     );
   });
 
-  test("no reset time when the message has none or names an unknown zone", () => {
+  test("limit.reset: no reset time when the message has none or names an unknown zone", () => {
     expect(resetTime("You've hit your monthly spend limit.", NOW)).toBeUndefined();
     expect(resetTime("You've hit your limit · resets 3pm (Mars/Olympus)", NOW)).toBeUndefined();
   });
 
-  test("classify reads the exit code and the end of the log", () => {
+  test("limit.classify: classify reads the exit code and the end of the log", () => {
     const claude = agent("claude");
     const pi = agent("pi");
     const result = (isError: boolean, text: string) =>
@@ -92,7 +92,7 @@ describe("limit messages", () => {
 });
 
 describe("queue", () => {
-  test("cheapest attention first, taking turns between repos, only the wanted attention", () => {
+  test("queue.auto-order: cheapest attention first, taking turns between repos, only the wanted attention", () => {
     const items = [
       item("a", "a1"),
       item("a", "a2"),
@@ -114,7 +114,7 @@ describe("queue", () => {
     expect(order(items, ["none"]).map((item) => item.id)).toEqual(["a4"]);
   });
 
-  test("auto mode takes only the chosen repos and blueprints, none chosen meaning all", () => {
+  test("auto.scope: auto mode takes only the chosen repos and blueprints, none chosen meaning all", () => {
     const items = [item("a", "a1"), item("b", "b1", "skim", "simplify"), item("c", "c1")];
     const ids = (auto: { blueprints: string[]; repos: string[] }) =>
       autoPicks(items, [], { attention: ["skim"], ...auto }, 5).map((item) => item.id);
@@ -123,7 +123,7 @@ describe("queue", () => {
     expect(ids({ blueprints: ["simplify"], repos: ["a", "b"] })).toEqual(["b1"]);
   });
 
-  test("jobs and settings saved before blueprints still read, with auto as none", () => {
+  test("auto.old-settings: jobs and settings saved before blueprints still read, with auto as none", () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const old = { repo: "r", label: "r", id: "todo/a", play: "todo", level: "auto", title: "a" };
     writeFileSync(
@@ -150,7 +150,7 @@ describe("queue", () => {
     });
   });
 
-  test("picks come before auto jobs, in the order the user gives them", async () => {
+  test("queue.picks-first: picks come before auto jobs, in the order the user gives them", async () => {
     const state = mkdtempSync(join(scratch, "state-"));
     addJobs(state, [item("r", "auto1")], "auto");
     const [a, b, c] = addJobs(state, [item("r", "a"), item("r", "b"), item("r", "c")], "pick");
@@ -169,7 +169,7 @@ describe("queue", () => {
 });
 
 describe("jobs that wait on others", () => {
-  test("a job waits for the one it comes after; the same blueprint is queued once", () => {
+  test("add.after: a job waits for the one it comes after; the same blueprint is queued once", () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const [fix] = addJobs(state, [item("r", "a")], "pick", { agent: "claude" });
     expect(addJobs(state, [item("r", "a")], "pick")).toEqual([]);
@@ -195,7 +195,7 @@ describe("jobs that wait on others", () => {
     expect(nextJob(readJobs(state), "pi")?.id).toBe(review.id);
   });
 
-  test("a waiting job's pin can change until a worker takes it", () => {
+  test("queue.pin-until-start: a waiting job's pin can change until a worker takes it", () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const [job] = addJobs(state, [item("r", "a")], "pick", { agent: "pi", model: "p/luna" });
     pinJob(state, job.id, { tier: "grunt" });
@@ -207,7 +207,7 @@ describe("jobs that wait on others", () => {
     expect(() => pinJob(state, job.id, { tier: "grunt" })).toThrow("is running");
   });
 
-  test("a job waiting on one that failed is held, and goes on after a retry", () => {
+  test("queue.held: a job waiting on one that failed is held, and goes on after a retry", () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const [fix] = addJobs(state, [item("r", "a")], "pick", { agent: "claude" });
     const review = queueReview(state, fix.id, "pi")!;
@@ -230,7 +230,7 @@ describe("jobs that wait on others", () => {
     expect(states()).toEqual(["queued", "queued", "queued"]);
   });
 
-  test("a review goes to another role, and its findings become a fix on the same PR", () => {
+  test("review.other-role: a review goes to another role, and its findings become a fix on the same PR", () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const finish = (id: string, agent: string, followups: string[] = []) => {
       startJob(state, id, agent);
@@ -259,7 +259,7 @@ describe("jobs that wait on others", () => {
     expect(queueReviewFix(state, second.id)).toBeUndefined();
   });
 
-  test("a follow-up an agent reported becomes its own job, once", () => {
+  test("queue.followup-once: a follow-up an agent reported becomes its own job, once", () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const [job] = addJobs(state, [item("r", "a")], "pick");
     startJob(state, job.id, "claude");

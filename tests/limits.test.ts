@@ -23,7 +23,7 @@ describe("the factory", () => {
     { limit: 2, claude: 1, poolState: "sleeping" },
     { limit: 1, claude: 2, poolState: "stopped" },
   ])(
-    "Pi takes a startup-rejected job while Claude's pool is $poolState",
+    "limit.startup-rejected: Pi takes a startup-rejected job while Claude's pool is $poolState",
     async ({ limit, claude, poolState }) => {
       const base = setup(["a"]);
       agents({ claude: STARTUP_LIMIT, pi: `echo '{"type":"session","id":"pi-new"}'; ${OK}` });
@@ -76,7 +76,7 @@ describe("the factory", () => {
   );
 
   test.each([{ agent: "claude" }, { preset: "claude" }])(
-    "a startup rejection preserves an explicit Claude pin %j",
+    "limit.startup-rejected: a startup rejection preserves an explicit Claude pin %j",
     async (pin) => {
       const base = setup(["a", "b"]);
       agents({ claude: STARTUP_LIMIT, pi: OK });
@@ -102,7 +102,7 @@ describe("the factory", () => {
   );
 
   test.each(["same turn", "earlier turn"])(
-    "a limit after progress in the %s keeps the session",
+    "limit.keeps-session: a limit after progress in the %s keeps the session",
     async (when) => {
       const base = setup(["a"]);
       const progress = `echo '{"type":"assistant","message":{"model":"claude-sonnet","content":[{"type":"tool_use","name":"Read","input":{"file_path":"README.md"}}]}}'`;
@@ -134,7 +134,7 @@ describe("the factory", () => {
     },
   );
 
-  test("limit 1: a pool stops at its first limit hit and the factory turns off with no worker left", async () => {
+  test("limit.one: limit 1: a pool stops at its first limit hit and the factory turns off with no worker left", async () => {
     const base = setup(["a"]);
     agents({ claude: "echo 'Claude AI usage limit reached|1794801600'; exit 1" });
     base.pick("a");
@@ -154,7 +154,7 @@ describe("the factory", () => {
     ]);
   });
 
-  test("a paused job pinned elsewhere drops its session and starts fresh there", async () => {
+  test("session.lost: a paused job pinned elsewhere drops its session and starts fresh there", async () => {
     const base = setup(["a"]);
     agents({ claude: "echo 'Claude AI usage limit reached|1794801600'; exit 1" });
     const added = base.pick("a");
@@ -169,7 +169,7 @@ describe("the factory", () => {
     ]);
   });
 
-  test("sleeps until the parsed reset, resumes the session, and stops at its limit", async () => {
+  test("limit.two: sleeps until the parsed reset, resumes the session, and stops at its limit", async () => {
     const base = setup(["a", "b"]);
     const reset = Math.floor(Date.now() / 1000) + 3600;
     agents({ claude: `echo 'Claude AI usage limit reached|${reset}'; exit 1` });
@@ -190,7 +190,7 @@ describe("the factory", () => {
     expect(status(base.state).workers[0]).toMatchObject({ reason: "limit 2 of 2" });
   });
 
-  test("a pool into its reserve starts nothing until its 5-hour window resets", async () => {
+  test("reserve.hold: a pool into its reserve starts nothing until its 5-hour window resets", async () => {
     const base = setup(["a"]);
     agents({ claude: OK });
     base.pick("a");
@@ -208,7 +208,7 @@ describe("the factory", () => {
     expect(status(base.state).pools).toEqual([{ name: "claude", limits: 0, used: 96 }]);
   });
 
-  test("a pool below its reserve works on, and a failed usage read holds nothing", async () => {
+  test("reserve.read-fails: a pool below its reserve works on, and a failed usage read holds nothing", async () => {
     const base = setup(["a", "b"]);
     agents({ claude: OK });
     base.pick("a");
@@ -226,7 +226,7 @@ describe("the factory", () => {
     expect(wakes).toHaveLength(0);
   });
 
-  test("without a limit it waits for every reset", async () => {
+  test("limit.none: without a limit it waits for every reset", async () => {
     const base = setup(["a"]);
     const counter = join(scratch, `count-${Date.now()}`);
     agents({
@@ -243,7 +243,7 @@ describe("the factory", () => {
     expect(wakes).toHaveLength(3);
   });
 
-  test("three quick failures in a row stop the agent", async () => {
+  test("limit.quick-failures: three quick failures in a row stop the agent", async () => {
     const base = setup(["a", "b", "c"]);
     agents({ claude: "echo 'Not logged in'; exit 1" });
     for (const id of ["a", "b", "c"]) base.pick(id);
@@ -252,7 +252,7 @@ describe("the factory", () => {
     expect(status(base.state).workers[0].reason).toMatch(/^3 failures in a row/);
   });
 
-  test("a repo that can't be set up fails the job with the reason in its log", async () => {
+  test("worktree.setup-fails: a repo that can't be set up fails the job with the reason in its log", async () => {
     const base = setup(["a", "b", "c"]);
     agents({ claude: OK });
     sh(base.repo, "git", "remote", "set-url", "origin", join(scratch, "gone"));
@@ -263,7 +263,7 @@ describe("the factory", () => {
     expect(readFileSync(attempt.log, "utf8")).toBe(`${attempt.error}\n`);
   });
 
-  test("kills an agent that runs past the timeout, children included", async () => {
+  test("stream.idle: kills an agent that runs past the timeout, children included", async () => {
     const base = setup(["a"]);
     const marker = join(scratch, `survived-${Date.now()}`);
     agents({ claude: `(sleep 1; touch ${marker}) & sleep 30` });
@@ -274,7 +274,7 @@ describe("the factory", () => {
     expect(() => readFileSync(marker)).toThrow();
   });
 
-  test("turning it off starts nothing new but records the attempt at work before it ends", async () => {
+  test("run.stop: turning it off starts nothing new but records the attempt at work before it ends", async () => {
     const base = setup(["a", "b"]);
     const started = join(scratch, `started-${Date.now()}`);
     agents({ claude: `touch ${started}; sleep 1; echo x > left.txt; ${OK}` });
@@ -289,7 +289,7 @@ describe("the factory", () => {
     expect(waiting).toMatchObject({ state: "queued", attempts: [] });
   });
 
-  test("turning it off with kill stops the agent and puts its job back, its work kept", async () => {
+  test("run.kill: turning it off with kill stops the agent and puts its job back, its work kept", async () => {
     const base = setup(["a"]);
     const started = join(scratch, `started-${Date.now()}`);
     agents({ claude: `echo x > left.txt; touch ${started}; sleep 30` });

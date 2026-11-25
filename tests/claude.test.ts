@@ -33,7 +33,7 @@ const ask = {
   },
 };
 
-test("an AskUserQuestion ends the turn as an ask_user card, without failing", () => {
+test("ask.claude-question: an AskUserQuestion ends the turn as an ask_user card, without failing", () => {
   const chat = claudeChat();
   chat.command({ type: "prompt", message: "Add dark mode" });
   const call = chat.record({ type: "assistant", message: { content: [ask] } }).emit;
@@ -87,7 +87,7 @@ test("an AskUserQuestion ends the turn as an ask_user card, without failing", ()
   expect(chat.record(end).emit).toEqual([{ type: "agent_settled" }]);
 });
 
-test("other tools run under bypassPermissions, so any request for one is allowed", () => {
+test("ask.claude-permissions: other tools run under bypassPermissions, so any request for one is allowed", () => {
   const input = { command: "ls" };
   const { write } = claudeChat().record({
     type: "control_request",

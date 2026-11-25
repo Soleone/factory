@@ -44,7 +44,7 @@ const settled = (id: string) => (jobs: Job[]) =>
   ["done", "failed"].includes(jobs.find((job) => job.id === id)!.state);
 
 describe("image jobs", () => {
-  test("codex's reply names each image and carries the brief", () => {
+  test("image.reply: codex's reply names each image and carries the brief", () => {
     const { brief, names } = readReply(
       "Done.\nBRIEF:\nA red apple,\nflat.\nIMAGE: /x/a.png | apple\nIMAGE: /x/b.png",
     );
@@ -57,7 +57,7 @@ describe("image jobs", () => {
     );
   });
 
-  test("a codex worker reads the project without writing, keeps codex's images outside it, and takes no other job", async () => {
+  test("image.project: a codex worker reads the project without writing, keeps codex's images outside it, and takes no other job", async () => {
     const base = codexOnly();
     const calls = fakeCodex("BRIEF: big apple\nIMAGE: /g/a.png | apple\nIMAGE: /g/b.png | apple");
     const coding = base.pick("a");
@@ -101,7 +101,7 @@ describe("image jobs", () => {
     expect(use.prompt).toContain("the hero on the landing page");
   });
 
-  test("a usage limit puts the image job back, and the worker sleeps until the reset", async () => {
+  test("image.pool: a usage limit puts the image job back, and the worker sleeps until the reset", async () => {
     const base = codexOnly();
     const tried = join(scratch, `tried-${Date.now()}`);
     fakeCodex(
@@ -127,7 +127,7 @@ describe("image jobs", () => {
     expect(sleeps[0]).toBeGreaterThan(170 * MINUTE);
   });
 
-  test("an image job fails when codex makes no image, with what codex said", async () => {
+  test("image.none: an image job fails when codex makes no image, with what codex said", async () => {
     const base = codexOnly();
     fakeCodex(
       "",

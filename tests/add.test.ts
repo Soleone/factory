@@ -48,7 +48,7 @@ describe("the factory", () => {
       return { repo, state, add, calls };
     }
 
-    test("queues candidates factory lists without asking workwork, with no git identity", async () => {
+    test("add.candidates: queues candidates factory lists without asking workwork, with no git identity", async () => {
       const { repo, state, add, calls } = setupAdd(["a", "b"]);
       const [first] = addJobs(state, [item("other", "x")], "pick");
       const { stdout } = await add(
@@ -76,14 +76,14 @@ describe("the factory", () => {
       expect(calls()).toBe("");
     });
 
-    test("asks workwork for an id factory doesn't list, and queues it", async () => {
+    test("add.lookup: asks workwork for an id factory doesn't list, and queues it", async () => {
       const { repo, state, add, calls } = setupAdd(["a"], ["a", "new"]);
       await add("a", "new", "--repo", repo);
       expect(calls()).toBe("--json\n");
       expect(readJobs(state).map((job) => job.item.id)).toEqual(["a", "new"]);
     });
 
-    test("queues none of the ids when one is missing, and says what to do", async () => {
+    test("add.all-or-none: queues none of the ids when one is missing, and says what to do", async () => {
       const { repo, state, add } = setupAdd(["a"], ["a"]);
       await expect(add("a", "gone", "--repo", repo)).rejects.toThrow(
         /workwork has no candidate gone in .*; nothing queued\. .*--all-history/,
@@ -91,7 +91,7 @@ describe("the factory", () => {
       expect(readJobs(state)).toEqual([]);
     });
 
-    test("queues none when workwork can't list the repo, and says why", async () => {
+    test("add.all-or-none: queues none when workwork can't list the repo, and says why", async () => {
       const { repo, state, add } = setupAdd(["a"]);
       await expect(add("a", "new", "--repo", repo)).rejects.toThrow(
         /factory lists no new in .*, and asking workwork failed; nothing queued:[^]*Author identity unknown[^]*set user\.name and user\.email/,
@@ -99,7 +99,7 @@ describe("the factory", () => {
       expect(readJobs(state)).toEqual([]);
     });
 
-    test("checks pins and --after before looking up candidates", async () => {
+    test("add.check-first: checks pins and --after before looking up candidates", async () => {
       const { repo, state, add, calls } = setupAdd(["a"]);
       await expect(add("new", "--repo", repo, "--tier", "nope")).rejects.toThrow("--tier wants");
       await expect(add("new", "--repo", repo, "--after", "nope")).rejects.toThrow(
