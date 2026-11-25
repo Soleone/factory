@@ -274,17 +274,19 @@ describe("the factory", () => {
     expect(() => readFileSync(marker)).toThrow();
   });
 
-  test("turning it off leaves the agent working, and the next run records what it did", async () => {
-    const base = setup(["a"]);
+  test("turning it off starts nothing new but records the attempt at work before it ends", async () => {
+    const base = setup(["a", "b"]);
     const started = join(scratch, `started-${Date.now()}`);
     agents({ claude: `touch ${started}; sleep 1; echo x > left.txt; ${OK}` });
     base.pick("a");
-    const [running] = await work(options(base), () => existsSync(started));
-    expect(running).toMatchObject({ state: "running", attempts: [] });
-    const [job] = await work(options(base));
-    expect(job.attempts).toMatchObject([
-      { outcome: "done", url: "https://github.com/o/r/pull/7", branch: `factory/${job.id}-1` },
+    base.pick("b");
+    const [done, waiting] = await work(options(base, { claude: 1, pi: 0 }), () =>
+      existsSync(started),
+    );
+    expect(done.attempts).toMatchObject([
+      { outcome: "done", url: "https://github.com/o/r/pull/7", branch: `factory/${done.id}-1` },
     ]);
+    expect(waiting).toMatchObject({ state: "queued", attempts: [] });
   });
 
   test("turning it off with kill stops the agent and puts its job back, its work kept", async () => {

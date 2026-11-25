@@ -171,6 +171,7 @@ export async function run(options: RunOptions): Promise<string> {
       idle: options.idleMs / MINUTE,
       workers: slots.map((slot) => slot.worker),
       pools: [...pools.values()],
+      stopping: stopping || undefined,
     };
     writeFileSync(join(state, "status.json"), `${JSON.stringify(status, null, 2)}\n`);
   }
@@ -191,10 +192,11 @@ export async function run(options: RunOptions): Promise<string> {
     writeStatus();
   }
 
-  /** Starts nothing new; agents keep working for the next run to finish, unless killed. */
+  /** Starts nothing new; running attempts finish and are recorded before the run ends, unless killed. */
   function stop(kill: boolean): void {
     stopping = true;
     killing ||= kill;
+    writeStatus();
     if (kill) for (const pid of agents) killGroup(pid);
     for (const wake of wakers) wake();
   }
@@ -413,9 +415,8 @@ export async function run(options: RunOptions): Promise<string> {
             );
       }
       if (!result) {
-        // The run stopped: before the agent started the job goes back; a running agent is handed off.
-        const live = readLive(state, job.id);
-        if (!live?.pid) record(state, { type: "requeue", id: job.id });
+        // The run stopped before an agent started on it: the job goes back.
+        record(state, { type: "requeue", id: job.id });
         break;
       }
       // Hold the pool before putting the job back where any eligible worker can see it.
@@ -542,18 +543,19 @@ export async function run(options: RunOptions): Promise<string> {
         folder: join(state, "sessions"),
         compactAt: worker.agent === "claude" ? compactAt(preset) : undefined,
       });
+    // Once an agent has worked on it, stopping lets the attempt finish, follow-ups included.
+    let turned = false;
     for (;;) {
       if (!live.pid) {
-        if (stopping) return undefined;
+        if (stopping && !turned) return undefined;
         const env = envFor(job, live.worktree);
         await requireIdentity(worktreeGit(live.worktree, env));
-        if (stopping) return undefined;
+        if (stopping && !turned) return undefined;
         live.pid = startAgent(agentOf(), live, job.id, env);
         writeLive(state, job.id, live);
       }
-      const turn = await finishTurn(worker, live);
-      if (!turn) return undefined;
-      const { code, facts, timedOut, text } = turn;
+      const { code, facts, timedOut, text } = await finishTurn(worker, live);
+      turned = true;
       live.pid = undefined;
       if (killing) return { attempt: await end(job, live, "stopped", facts), text };
       if (timedOut) return { attempt: await end(job, live, "timeout", facts), text };
@@ -639,9 +641,10 @@ export async function run(options: RunOptions): Promise<string> {
       log: join(dir, "log"),
     };
     const stopped = new AbortController();
-    const cut = () => stopped.abort();
+    // Only a kill cuts it short; turning off lets it finish.
+    const cut = () => killing && stopped.abort();
     wakers.add(cut);
-    if (stopping) cut();
+    cut();
     // Like broke(): one job's trouble doesn't end the run.
     const { outcome, error, images, brief }: Generated = await generate(
       state,
@@ -767,7 +770,7 @@ export async function run(options: RunOptions): Promise<string> {
 
   /**
    * Waits for the turn's agent, ending it once it shows no sign of life for the idle time, and keeps
-   * the worker's activity and context up to date from its stream. Undefined when the run hands it off.
+   * the worker's activity and context up to date from its stream.
    */
   async function finishTurn(worker: Worker, live: Live) {
     const exit = join(live.dir, "exit");
@@ -782,7 +785,6 @@ export async function run(options: RunOptions): Promise<string> {
     try {
       // The exit file first: after a long hand-off the pid may be some other process's by now.
       while (!existsSync(exit) && alive(pid)) {
-        if (stopping && !killing) return undefined;
         const grown = size(live.begun.log);
         if (grown > read) {
           facts = readStream(slice(live.begun.log, live.offset, grown));
