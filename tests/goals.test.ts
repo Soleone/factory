@@ -276,7 +276,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
   });
 
   // Needs zip and unzip on PATH, and is reported as skipped without them:
-  // `vp test run tests/factory.test.ts -t "real zip"`.
+  // `vp test run tests/goals.test.ts -t "real zip"`.
   test.skipIf(!onPath("zip") || !onPath("unzip"))(
     "a goal's export is a real zip archive (needs zip and unzip on PATH)",
     async () => {
