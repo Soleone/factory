@@ -18,7 +18,7 @@ import {
 } from "./harness.ts";
 
 describe("the factory", () => {
-  test("does picks before auto jobs, links the PR and reuses one worktree per agent and repo", async () => {
+  test("worktree.reuse: does picks before auto jobs, links the PR and reuses one worktree per agent and repo", async () => {
     const base = setup(["a", "b", "c"]);
     agents({ claude: OK });
     base.pick("b");
@@ -49,7 +49,7 @@ describe("the factory", () => {
     expect(sh(base.repo, "git", "worktree", "list").trim().split("\n")).toHaveLength(2);
   });
 
-  test("repos with the same label run in their own worktrees", async () => {
+  test("worktree.same-label: repos with the same label run in their own worktrees", async () => {
     const first = setup(["a"]);
     const second = setup(["b"]);
     agents({ claude: `git remote get-url origin; ${RESULT}` });
@@ -64,7 +64,7 @@ describe("the factory", () => {
       );
   });
 
-  test("keeps work an agent left unpushed on a branch and starts the next job clean", async () => {
+  test("worktree.keep-work: keeps work an agent left unpushed on a branch and starts the next job clean", async () => {
     const base = setup(["a", "b"]);
     agents({ claude: `test -e left.txt && exit 1; echo x > left.txt; ${RESULT}` });
     const a = base.pick("a");
@@ -90,7 +90,7 @@ describe("the factory", () => {
     expect(sh(base.repo, "git", "branch", "--list", "factory/*")).toBe(`  factory/${b.id}-1\n`);
   });
 
-  test("requires Git identity before launching an agent and uses the saved identity on retry", async () => {
+  test("worktree.identity: requires Git identity before launching an agent and uses the saved identity on retry", async () => {
     const base = setup(["a"]);
     const queued = base.pick("a");
     const previousConfig = process.env.GIT_CONFIG_GLOBAL;
@@ -139,7 +139,7 @@ describe("the factory", () => {
     }
   });
 
-  test("links the PR GitHub has on workwork's branch over the log's last link", async () => {
+  test("report.pr-link: links the PR GitHub has on workwork's branch over the log's last link", async () => {
     const base = setup(["a"]);
     const github = gh({}, [{ url: "https://github.com/o/r/pull/8" }]);
     agents({ claude: OK });
@@ -149,7 +149,7 @@ describe("the factory", () => {
     expect(github.calls()).toContain("pr list --head workwork/a --state all");
   });
 
-  test("a question pauses the attempt until answered; the same session goes on in the same worktree", async () => {
+  test("ask.wait: a question pauses the attempt until answered; the same session goes on in the same worktree", async () => {
     const base = setup(["a"]);
     agents({
       claude: `if [ -e half.txt ]; then ${report(base.state, { kind: "result", text: "did A", url: "https://github.com/o/r/pull/9" })}; exit 0; fi
@@ -179,7 +179,7 @@ ${report(base.state, { kind: "ask", text: "A or B?" })}`,
     expect(readFileSync(done.attempts[0].log, "utf8")).toBe("");
   });
 
-  test("a question nobody answers holds the job only so long, then the agent goes with its recommendation", async () => {
+  test("ask.no-answer: a question nobody answers holds the job only so long, then the agent goes with its recommendation", async () => {
     const base = setup(["a"]);
     agents({
       claude: `case "$prompt" in *"Nobody answered"*) ${RESULT}; exit 0 ;; esac
@@ -194,7 +194,7 @@ ${report(base.state, { kind: "ask", text: "A or B? A, I think" }, "2026-11-16T04
     expect(turn).toContain("Go with your recommendation");
   });
 
-  test("a session that was never saved starts over from the prompt instead of failing the job", async () => {
+  test("session.never-saved: a session that was never saved starts over from the prompt instead of failing the job", async () => {
     const base = setup(["a"]);
     // Like claude when the session to resume doesn't exist: an error result, exit 0.
     const lost = JSON.stringify({
@@ -218,7 +218,7 @@ case "$prompt" in *"do a"*"You stopped without finishing"*) ${RESULT} ;; esac`,
     expect(job.attempts[0].session).toBe(sessions[1]);
   });
 
-  test("an unfinished exit or a failed gate gets a follow-up in the same session", async () => {
+  test("session.followup: an unfinished exit or a failed gate gets a follow-up in the same session", async () => {
     const base = setup(["a"]);
     const turns = join(mkdtempSync(join(scratch, "turns-")), "n");
     // Turn 1 ends without a result; turn 2 reports one but leaves the gate failing; turn 3 fixes it.
@@ -243,7 +243,7 @@ case "$prompt" in *"do a"*"You stopped without finishing"*) ${RESULT} ;; esac`,
     expect(job.attempts[0].session).toBe(session);
   });
 
-  test("follow-ups run out: the attempt fails, and the retry is a fresh session", async () => {
+  test("session.followups-out: follow-ups run out: the attempt fails, and the retry is a fresh session", async () => {
     const base = setup(["a"]);
     agents({ claude: 'echo "args: $*"; exit 1' });
     base.pick("a");
@@ -256,7 +256,7 @@ case "$prompt" in *"do a"*"You stopped without finishing"*) ${RESULT} ;; esac`,
     expect(job.attempts[0].session).not.toBe(job.attempts[1].session);
   });
 
-  test("the stream gives the worker's activity, and the attempt its context, compactions and tokens", async () => {
+  test("stream.activity: the stream gives the worker's activity, and the attempt its context, compactions and tokens", async () => {
     const base = setup(["a"]);
     const lines = [
       { type: "system", subtype: "init", session_id: "s-1" },
@@ -321,7 +321,7 @@ ${lines
     });
   });
 
-  test("an agent that goes quiet for the idle time times out; one that keeps talking doesn't", async () => {
+  test("stream.idle: an agent that goes quiet for the idle time times out; one that keeps talking doesn't", async () => {
     const base = setup(["a", "b"]);
     agents({
       claude: `if [ "$FACTORY_JOB" = "$(cat ../../../quiet)" ]; then sleep 5; fi; for i in 1 2 3 4 5 6; do echo tick; sleep 0.1; done; ${RESULT}`,
@@ -336,7 +336,7 @@ ${lines
     ]);
   });
 
-  test("a job keeps its agent: one retry after a failure, then only by hand", async () => {
+  test("worker.agent-sticks: a job keeps its agent: one retry after a failure, then only by hand", async () => {
     const base = setup(["a"]);
     agents({ claude: "echo broken; exit 1", pi: OK });
     const job = base.pick("a");
@@ -353,7 +353,7 @@ ${lines
     expect(done.state).toBe("done");
   });
 
-  test("a job for an agent outside the run waits for it", async () => {
+  test("worker.agent-missing: a job for an agent outside the run waits for it", async () => {
     const base = setup(["a", "b"]);
     agents({ claude: OK });
     base.pick("a", { agent: "pi" });
@@ -362,7 +362,7 @@ ${lines
     expect(jobs.map((job) => job.state)).toEqual(["queued", "done"]);
   });
 
-  test("the worker's model and effort, unless the job has its own", async () => {
+  test("worker.tuning: the worker's model and effort, unless the job has its own", async () => {
     const base = setup(["a"]);
     agents({ claude: `echo "args: $*"; ${RESULT}` });
     tiered(base.state, { presets: [{ agent: "claude", model: "opus", effort: "high" }] });

@@ -38,7 +38,7 @@ import {
 } from "./harness.ts";
 
 describe("the factory", () => {
-  test("a running job tells the page once its handed-off agent has exited", () => {
+  test("stream.handed-off: a running job tells the page once its handed-off agent has exited", () => {
     const state = mkdtempSync(join(scratch, "exited-"));
     const dir = join(state, "attempt");
     mkdirSync(join(state, "running"), { recursive: true });
@@ -51,7 +51,7 @@ describe("the factory", () => {
     expect(webJob(state, { ...job, state: "done" }).exited).toBeUndefined();
   });
 
-  test("GitHub profile suggestions do not save; commit identity can be saved, reloaded and cleared", async () => {
+  test("serve.identity: GitHub profile suggestions do not save; commit identity can be saved, reloaded and cleared", async () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const bin = mkdtempSync(join(scratch, "profile-"));
     process.env.PATH = bin;
@@ -107,7 +107,7 @@ describe("the factory", () => {
     }
   });
 
-  test("serve lists a newly cloned repo even when workwork finds no candidates", async () => {
+  test("candidates.cloned: serve lists a newly cloned repo even when workwork finds no candidates", async () => {
     const source = mkdtempSync(join(scratch, "src-"));
     const state = mkdtempSync(join(scratch, "state-"));
     const { origin } = repoWithOrigin();
@@ -157,7 +157,7 @@ describe("the factory", () => {
     }
   });
 
-  test("serve starts a goal in a new project: the repo under $SRC, pushed to a new origin", async () => {
+  test("goal.new-project: serve starts a goal in a new project: the repo under $SRC, pushed to a new origin", async () => {
     const source = mkdtempSync(join(scratch, "src-"));
     const state = mkdtempSync(join(scratch, "state-"));
     const origin = join(mkdtempSync(join(scratch, "origin-")), "units.git");
@@ -186,7 +186,7 @@ describe("the factory", () => {
     }
   });
 
-  test("serve queues a job of your own for a tier, titled by its prompt unless given one", async () => {
+  test("add.own-job: serve queues a job of your own for a tier, titled by its prompt unless given one", async () => {
     const base = setup([]);
     const server = serve(base.state, 0, "127.0.0.1", () => ({}));
     await once(server, "listening");
@@ -210,7 +210,7 @@ describe("the factory", () => {
     }
   });
 
-  test("serve asks workwork about one project or one blueprint alone, and hides what the user dismisses", async () => {
+  test("candidates.refresh-scope: serve asks workwork about one project or one blueprint alone, and hides what the user dismisses", async () => {
     const state = mkdtempSync(join(scratch, "state-"));
     const [mine, other] = [
       mkdtempSync(join(scratch, "mine-")),
@@ -281,7 +281,7 @@ esac`,
     }
   });
 
-  test("serve sweeps every repo of the user's under $SRC, and only those", async () => {
+  test("candidates.sweep: serve sweeps every repo of the user's under $SRC, and only those", async () => {
     const source = mkdtempSync(join(scratch, "src-"));
     const state = mkdtempSync(join(scratch, "state-"));
     const repo = (name: string, origin: string) => {
@@ -328,7 +328,7 @@ esac`,
     }
   });
 
-  test("serve queues cached candidates and shows the results and their logs, nothing outside runs/", async () => {
+  test("result.list: serve queues cached candidates and shows the results and their logs, nothing outside runs/", async () => {
     const base = setup(["a"]);
     agents({ claude: OK });
     writeFileSync(
@@ -356,7 +356,7 @@ esac`,
     }
   });
 
-  test("polls a bounded projection and reads older results and actions on demand", async () => {
+  test("result.window: polls a bounded projection and reads older results and actions on demand", async () => {
     const { state, repo } = setup([]);
     gh();
     const archived = `${repo}/archive`;
@@ -511,7 +511,7 @@ esac`,
     }
   });
 
-  test("serve shows each job's PR and merges it only once GitHub says it's ready", async () => {
+  test("pr.merge-ready: serve shows each job's PR and merges it only once GitHub says it's ready", async () => {
     const base = setup(["a"]);
     const github = gh({ statusCheckRollup: [{ conclusion: "" }] });
     agents({ claude: OK });
@@ -564,7 +564,7 @@ esac`,
     }
   });
 
-  test("the merge train merges one PR at a time and skips one that's no longer open", async () => {
+  test("train.one-at-a-time: the merge train merges one PR at a time and skips one that's no longer open", async () => {
     const base = setup(["a", "b"]);
     const github = gh();
     const count = join(mkdtempSync(join(scratch, "count-")), "n");
@@ -611,7 +611,7 @@ esac`,
     }
   });
 
-  test("the CLI reorders and pins the queue, as the Live Agent does", async () => {
+  test("cli.queue-ops: the CLI reorders and pins the queue, as the Live Agent does", async () => {
     const data = mkdtempSync(join(scratch, "data-"));
     const base = setup(["a", "b"]);
     const state = join(data, "apps", "factory");
@@ -631,7 +631,7 @@ esac`,
     await expect(cli("pin", a.id, "--tier", "boss")).rejects.toThrow(/--tier wants/);
   });
 
-  test("factory inbox reads the running serve, and says how to start it when none runs", async () => {
+  test("inbox.no-serve: factory inbox reads the running serve, and says how to start it when none runs", async () => {
     const data = mkdtempSync(join(scratch, "data-"));
     const state = join(data, "apps", "factory");
     mkdirSync(state, { recursive: true });
@@ -694,7 +694,7 @@ esac`,
     return { state, url, page, prompt, close };
   }
 
-  test("the Plan chat streams Pi's records to every page and replays them to a page that opens later", async () => {
+  test("chat.stream: the Plan chat streams Pi's records to every page and replays them to a page that opens later", async () => {
     // Pi in RPC mode: one JSON record per line each way.
     const reply = '{"role":"assistant","content":[{"type":"text","text":"Queue a"}]}';
     const args = join(scratch, "pi-args");
@@ -722,7 +722,7 @@ esac; done`,
     }
   });
 
-  test("the Plan chat survives a restart of serve: the page gets it back and the agent resumes its session", async () => {
+  test("chat.restart: the Plan chat survives a restart of serve: the page gets it back and the agent resumes its session", async () => {
     const args = join(scratch, "claude-resume-args");
     const reply = { type: "user", message: { content: "hello" } };
     const fake = `echo "$@" >> ${args}; while read -r line; do case "$line" in
@@ -759,7 +759,7 @@ esac; done`;
     }
   });
 
-  test("the Plan chat keeps earlier chats: a new one starts fresh, opening the first replays it and resumes its session", async () => {
+  test("chat.history: the Plan chat keeps earlier chats: a new one starts fresh, opening the first replays it and resumes its session", async () => {
     const args = join(scratch, "claude-switch-args");
     const fake = `echo "$@" >> ${args}; while read -r line; do case "$line" in
 *'"user"'*) echo '{"type":"result","is_error":false}' ;;
@@ -794,7 +794,7 @@ esac; done`;
     }
   });
 
-  test("a question from one of Pi's extensions reaches the page, and its answer reaches Pi", async () => {
+  test("chat.extension-question: a question from one of Pi's extensions reaches the page, and its answer reaches Pi", async () => {
     const answers = join(scratch, "pi-answers");
     const chat = await chatServer(
       "pi",
@@ -827,7 +827,7 @@ esac; done`,
     }
   });
 
-  test("Pi offers its scoped models in their order, then the rest, each with its efforts", async () => {
+  test("chat.models: Pi offers its scoped models in their order, then the rest, each with its efforts", async () => {
     const dir = mkdtempSync(join(scratch, "pi-models-"));
     writeFileSync(
       join(dir, "settings.json"),
@@ -877,7 +877,7 @@ esac; done`,
     }
   });
 
-  test("the Plan chat speaks to Claude Code in stream-json and gives the page Pi's records", async () => {
+  test("chat.claude: the Plan chat speaks to Claude Code in stream-json and gives the page Pi's records", async () => {
     const out = (...records: object[]) =>
       records.map((record) => `echo '${JSON.stringify(record)}'`).join("; ");
     const event = (record: object) => ({ type: "stream_event", event: record });
@@ -967,7 +967,7 @@ esac; done`,
   });
 
   test.each([false, true])(
-    "serve rebases a PR without guessing conflict resolutions (conflict: %s)",
+    "pr.rebase: serve rebases a PR without guessing conflict resolutions (conflict: %s)",
     async (conflict) => {
       const base = setup(["a"]);
       const { repo } = base;

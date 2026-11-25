@@ -60,7 +60,7 @@ function graph() {
 }
 
 describe("the job log", () => {
-  test("a log from before goals replays unchanged", () => {
+  test("queue.old-log: a log from before goals replays unchanged", () => {
     // What factory 0.2 wrote: `after` as one id, asks that ended the attempt, limits that ended one.
     const events = [
       { at, type: "add", job: { id: "a", item: item("a"), source: "pick", agent: "claude" } },
@@ -93,7 +93,7 @@ describe("the job log", () => {
 });
 
 describe("the graph", () => {
-  test("a job is ready once everything it comes after is done", () => {
+  test("queue.ready: a job is ready once everything it comes after is done", () => {
     const { state, add, isReady } = graph();
     add("x");
     add("y", { after: ["x"] });
@@ -106,7 +106,7 @@ describe("the graph", () => {
     expect(isReady("y")).toBe(true);
   });
 
-  test("a goal at a checkpoint or paused holds its nodes, but not factory's own at a checkpoint", () => {
+  test("goal.held: a goal at a checkpoint or paused holds its nodes, but not factory's own at a checkpoint", () => {
     const { state, add, isReady } = graph();
     add("x");
     add("fix", { front: true });
@@ -118,7 +118,7 @@ describe("the graph", () => {
     expect([isReady("x"), isReady("fix")]).toEqual([true, true]);
   });
 
-  test("a checkpoint says why it waits, until it's approved", () => {
+  test("goal.checkpoint-reason: a checkpoint says why it waits, until it's approved", () => {
     const { state, byId } = graph();
     record(state, { type: "block", id: "g", reason: "checkpoint", why: "checkpoint after core" });
     expect(byId("g")).toMatchObject({ blocked: "checkpoint", why: "checkpoint after core" });
@@ -126,7 +126,7 @@ describe("the graph", () => {
     expect(byId("g").why).toBeUndefined();
   });
 
-  test("what a plan writer couldn't check stays in its result; a node's goes on the checklist", () => {
+  test("goal.unverified: what a plan writer couldn't check stays in its result; a node's goes on the checklist", () => {
     const { state, add, byId } = graph();
     add("plan", { item: { ...item("plan"), blueprint: "replan" }, front: true });
     add("node");
@@ -138,7 +138,7 @@ describe("the graph", () => {
     expect([byId("plan").unverified, byId("node").unverified]).toEqual([[], ["the gate"]]);
   });
 
-  test("a group is done when its children are, waits for what it comes after, and so do they", () => {
+  test("goal.group-done: a group is done when its children are, waits for what it comes after, and so do they", () => {
     const { state, add, byId, isReady } = graph();
     add("first");
     add("m", { after: ["first"] });
@@ -153,7 +153,7 @@ describe("the graph", () => {
     expect(isReady("next")).toBe(true);
   });
 
-  test("a failure holds what depends on it, down the chain; other branches go on; a retry releases them", () => {
+  test("queue.held: a failure holds what depends on it, down the chain; other branches go on; a retry releases them", () => {
     const { state, add, byId, fail, isReady } = graph();
     add("x", { tier: "communicator" });
     add("y", { after: ["x"] });
@@ -172,7 +172,7 @@ describe("the graph", () => {
     expect(["x", "y", "z"].map((id) => byId(id).state)).toEqual(["queued", "queued", "queued"]);
   });
 
-  test("failing twice moves a node up a tier, once per tier, with a note; at the top it fails", () => {
+  test("tier.escalate: failing twice moves a node up a tier, once per tier, with a note; at the top it fails", () => {
     const { add, byId, fail } = graph();
     add("x", { tier: "grunt" });
     fail("x");
@@ -191,7 +191,7 @@ describe("the graph", () => {
     expect(byId("x").state).toBe("failed");
   });
 
-  test("goal nodes go by goal, factory's own first, then the longest chain after them", () => {
+  test("queue.goal-order: goal nodes go by goal, factory's own first, then the longest chain after them", () => {
     const { add, jobs } = graph();
     add("short");
     add("long1");
@@ -204,7 +204,7 @@ describe("the graph", () => {
     expect(order).toEqual(["conflict", "long1", "long2", "short", "long3"]);
   });
 
-  test("touches: overlapping globs never run at once; an empty list means anything; untracked never blocks", () => {
+  test("touches.empty: touches: overlapping globs never run at once; an empty list means anything; untracked never blocks", () => {
     const job = (touches?: string[]) => ({ touches }) as Job;
     expect(overlap(job(["gpui/src/**"]), job(["gpui/**"]))).toBe(true);
     expect(overlap(job(["gpui/**"]), job(["src/**"]))).toBe(false);
@@ -218,7 +218,7 @@ describe("the graph", () => {
     expect([isReady("b"), isReady("c")]).toEqual([false, true]);
   });
 
-  test("a machine job runs alone, and while it waits nothing else starts", () => {
+  test("machine.alone: a machine job runs alone, and while it waits nothing else starts", () => {
     const { state, add, isReady } = graph();
     add("a");
     add("m", { machine: true });
@@ -234,7 +234,7 @@ describe("the graph", () => {
     expect(isReady("b")).toBe(true);
   });
 
-  test("`factory alone` marks the job, and its paused attempt waits to run alone", () => {
+  test("machine.mark: `factory alone` marks the job, and its paused attempt waits to run alone", () => {
     const { state, add, byId, isReady } = graph();
     add("x");
     add("y");
@@ -250,7 +250,7 @@ describe("the graph", () => {
 });
 
 describe("assumptions", () => {
-  test("ask --assume doesn't block; a different answer queues a change after the job, in its tier", () => {
+  test("ask.change: ask --assume doesn't block; a different answer queues a change after the job, in its tier", () => {
     const { state, add, byId, jobs } = graph();
     add("x", { tier: "grunt", gates: ["make test"], touches: ["src/**"] });
     startJob(state, "x", "claude");
@@ -275,7 +275,7 @@ describe("assumptions", () => {
         .map((job) => job.id),
     ).toContain(change.id);
   });
-  test("an answer that names an assumption goes to it, even while the job waits on a question", () => {
+  test("ask.names-assumption: an answer that names an assumption goes to it, even while the job waits on a question", () => {
     const { state, add, byId } = graph();
     add("x");
     startJob(state, "x", "claude");
@@ -290,7 +290,7 @@ describe("assumptions", () => {
   });
 });
 
-test("a plain old fixture file still parses", () => {
+test("queue.old-log: a plain old fixture file still parses", () => {
   const state = mkdtempSync(join(scratch, "state-"));
   writeFileSync(
     join(state, "jobs.jsonl"),
@@ -306,7 +306,7 @@ test("a plain old fixture file still parses", () => {
   });
 });
 
-test("goal show: layers by dependency depth, tiers, the critical path, and what waits on the user", () => {
+test("goal.show: goal show: layers by dependency depth, tiers, the critical path, and what waits on the user", () => {
   const { state, add, jobs } = graph();
   add("base", { key: "base", tier: "builder" });
   add("ui", { key: "ui", tier: "communicator", after: ["base"] });
@@ -329,23 +329,26 @@ test("goal show: layers by dependency depth, tiers, the critical path, and what 
 test.each([
   ["decompose", "plan"],
   ["replan", "replan"],
-])("%s gets validation feedback for a null plan node", (blueprint, file) => {
-  const { state: worktree, add, jobs } = graph();
-  const job = add("plan-writer", { item: { ...item("plan-writer"), blueprint } });
-  mkdirSync(join(worktree, ".factory"));
-  mkdirSync(join(worktree, ".git"));
-  writeFileSync(
-    join(worktree, ".factory", `g.${file}.json`),
-    JSON.stringify({
-      format: "factory-plan/1",
-      goal: { title: "t", repo: worktree, summary: "s", gates: [] },
-      nodes: [null],
-    }),
-  );
-  expect(builtinCheck(job, jobs(), worktree)).toContain("- nodes[0]: key must be");
-});
+])(
+  "goal.decomposer-followup: %s gets validation feedback for a null plan node",
+  (blueprint, file) => {
+    const { state: worktree, add, jobs } = graph();
+    const job = add("plan-writer", { item: { ...item("plan-writer"), blueprint } });
+    mkdirSync(join(worktree, ".factory"));
+    mkdirSync(join(worktree, ".git"));
+    writeFileSync(
+      join(worktree, ".factory", `g.${file}.json`),
+      JSON.stringify({
+        format: "factory-plan/1",
+        goal: { title: "t", repo: worktree, summary: "s", gates: [] },
+        nodes: [null],
+      }),
+    );
+    expect(builtinCheck(job, jobs(), worktree)).toContain("- nodes[0]: key must be");
+  },
+);
 
-test("a plan can't make a node wait for the milestone that contains it", () => {
+test("plan.no-self-wait: a plan can't make a node wait for the milestone that contains it", () => {
   const repo = mkdtempSync(join(scratch, "repo-"));
   mkdirSync(join(repo, ".git"));
   const node = (key: string, rest: object = {}) => ({
@@ -373,7 +376,7 @@ test("a plan can't make a node wait for the milestone that contains it", () => {
   ]);
 });
 
-test("a milestone needs only a key, a title and after; a node that runs needs the rest", () => {
+test("plan.milestone-fields: a milestone needs only a key, a title and after; a node that runs needs the rest", () => {
   const repo = mkdtempSync(join(scratch, "repo-"));
   mkdirSync(join(repo, ".git"));
   const plan = (nodes: object[]) =>

@@ -28,7 +28,7 @@ type Listed = {
 };
 
 test.skipIf(!existsSync(cli))(
-  "the tasks store mirrors goals into Tasks and takes back what the user does there",
+  "tasks.mirror: the tasks store mirrors goals into Tasks and takes back what the user does there",
   async () => {
     const home = join(mkdtempSync(join(scratch, "home-")), "tasks");
     execFileSync(cli, ["init", "--home", home]);

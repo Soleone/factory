@@ -1,0 +1,20 @@
+# Live Agent
+
+A chat with an agent about what to queue and what to do with results, beside every tab.
+
+| Rule                      | When                                        | Then                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chat.tools`              | You ask it to queue work or handle results  | It does everything you can through the CLI: queue candidates or prompts, reorder and pin the queue, answer the Inbox, review, merge, rebase, close, follow up, retry and clean up, once you agree |
+| `chat.never`              | Any chat                                    | It never approves a goal's plan, turns the factory on or off, or changes your repos other than through the CLI                                                                                    |
+| `chat.stream`             | The agent replies                           | Every open page gets its records as they stream, and a page opened later gets them replayed                                                                                                       |
+| `chat.restart`            | `factory serve` restarts                    | The page gets the chat back and the agent resumes its session                                                                                                                                     |
+| `chat.history`            | You open an earlier chat from the title     | It replays and the agent resumes that session; **+** starts a new chat, named after its first message                                                                                             |
+| `chat.one-at-a-time`      | You open another chat while a reply runs    | The running reply stops; only one agent runs at a time                                                                                                                                            |
+| `chat.agent-per-chat`     | You pick another agent for the next message | A new chat starts; every chat keeps the agent it started with                                                                                                                                     |
+| `chat.models`             | You pick a model                            | Pi offers its scoped models first, in their order, then the rest, each with its efforts; Claude Code offers its current models                                                                    |
+| `chat.extension-question` | One of Pi's extensions asks a question      | It reaches the page, and your answer reaches Pi                                                                                                                                                   |
+| `chat.claude`             | The chat runs Claude Code                   | Factory speaks to it in stream-json and gives the page the same records as Pi's                                                                                                                   |
+| `chat.images`             | You paste an image into the composer        | It goes along with the message                                                                                                                                                                    |
+| `chat.references`         | The agent names a job, result or Inbox item | The page links it to that item                                                                                                                                                                    |
+
+> Why: it is an instruction to the agent, not a sandbox. It has a shell, like the agents doing jobs.

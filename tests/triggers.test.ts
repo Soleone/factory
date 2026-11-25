@@ -15,14 +15,14 @@ const run = (headSha: string, conclusion: string, status = "completed"): Run => 
 });
 
 describe("triggers", () => {
-  test("CI counts as red when the newest finished commit has a failed run", () => {
+  test("trigger.ci-red: CI counts as red when the newest finished commit has a failed run", () => {
     expect(
       failedRuns([run("b", "", "in_progress"), run("a", "failure"), run("a", "success")]),
     ).toHaveLength(1);
     expect(failedRuns([run("b", "success"), run("a", "failure")])).toEqual([]);
   });
 
-  test("feedback skips approvals and what agents said while they worked", () => {
+  test("trigger.feedback: feedback skips approvals and what agents said while they worked", () => {
     const attempt = { start: "2026-11-20T10:00:00Z", end: "2026-11-20T11:00:00Z" };
     const job = { item: { repo: "/r", id: "x" }, attempts: [attempt] } as Job;
     const remark = (id: string, at: string, rest: Partial<Remark> = {}): Remark => ({
@@ -40,7 +40,7 @@ describe("triggers", () => {
     expect(feedback(job, [job], remarks).map((each) => each.id)).toEqual(["person"]);
   });
 
-  test("each event queues one job, once", async () => {
+  test("trigger.once: each event queues one job, once", async () => {
     const state = mkdtempSync(join(tmpdir(), "factory-triggers-"));
     const repo = mkdtempSync(join(tmpdir(), "factory-repo-"));
     const bin = mkdtempSync(join(tmpdir(), "factory-bin-"));

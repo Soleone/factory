@@ -43,7 +43,7 @@ const withPr = (url: string): Partial<Job> => ({
 const pr = (state: Pr["state"]) => ({ state }) as Pr;
 
 describe("inbox", () => {
-  test("blocking work comes first and oldest first; the rest newest first", () => {
+  test("inbox.groups: blocking work comes first and oldest first; the rest newest first", () => {
     const { stopped, ready } = inbox({
       jobs: [
         job("late", {
@@ -76,7 +76,7 @@ describe("inbox", () => {
     ]);
   });
 
-  test("answered assumptions, merged PRs, goal nodes' PRs and paused jobs stay out", () => {
+  test("inbox.leaves: answered assumptions, merged PRs, goal nodes' PRs and paused jobs stay out", () => {
     const url = "https://github.com/o/r/pull/2";
     const { stopped, ready } = inbox({
       jobs: [
@@ -93,7 +93,7 @@ describe("inbox", () => {
     expect([...stopped, ...ready]).toEqual([]);
   });
 
-  test("a job holds the unfinished jobs that wait for it", () => {
+  test("inbox.holds: a job holds the unfinished jobs that wait for it", () => {
     const failed = job("failed", { state: "failed" });
     const jobs = [
       failed,
@@ -112,7 +112,7 @@ describe("inboxText", () => {
     item: { repo: "/src/app", label: "app", id, blueprint, attention: "skim", title },
   });
 
-  test("prints the page's two groups, with counts, kinds, context, job ids and PRs", () => {
+  test("inbox.cli: prints the page's two groups, with counts, kinds, context, job ids and PRs", () => {
     const text = inboxText({
       jobs: [
         job("asked", {
@@ -176,14 +176,14 @@ Ready when you are (3)
              not verified: looks right on a phone`);
   });
 
-  test("says so when nothing waits, and when one group is empty", () => {
+  test("inbox.empty: says so when nothing waits, and when one group is empty", () => {
     expect(inboxText({ jobs: [], prs: {} })).toMatch(/^Nothing waits on you/);
     expect(inboxText({ jobs: [job("pr", withPr(open))], prs: {} })).toMatch(
       /^Work stopped until you act \(0\)\n  nothing\n\nReady when you are \(1\)/,
     );
   });
 
-  test("a title workwork writes for its target gets the blueprint and target in front", () => {
+  test("inbox.title: a title workwork writes for its target gets the blueprint and target in front", () => {
     const title = (id: string, text: string, blueprint: string) =>
       taskTitle(item(id, text, blueprint).item);
     expect(title("dep-patch/yaml", "2.1 → 2.2", "dep-patch")).toBe(

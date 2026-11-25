@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { diffRows } from "../src/diff.ts";
 
-test("numbers hunk lines by old and new file line, and names each file", () => {
+test("result.diff: numbers hunk lines by old and new file line, and names each file", () => {
   const diff = [
     "diff --git a/src/a.ts b/src/a.ts",
     "--- a/src/a.ts",

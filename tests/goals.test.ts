@@ -75,7 +75,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
     return { repo, origin, state, github, files, base: { state, workwork: "false" } };
   }
 
-  test("before it starts, a node can move to another tier or be dropped, and what waited on it waits on what it waited on", async () => {
+  test("plan.edit-before-start: before it starts, a node can move to another tier or be dropped, and what waited on it waits on what it waited on", async () => {
     const { repo, state } = goalRepo();
     const goal = await importPlan(
       state,
@@ -92,7 +92,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
     ]);
   });
 
-  test("a goal: waits for approval, merges each node into its integration branch in order, then opens the final PR", async () => {
+  test("goal.merge: a goal: waits for approval, merges each node into its integration branch in order, then opens the final PR", async () => {
     const { repo, state, github, files, base } = goalRepo();
     agents({ claude: NODE });
     const goal = await importPlan(
@@ -146,7 +146,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
     );
   });
 
-  test("canceling a goal while a node runs doesn't deliver or reopen it", async () => {
+  test("goal.cancel-running: canceling a goal while a node runs doesn't deliver or reopen it", async () => {
     const { repo, state, files, base } = goalRepo();
     const gate = mkdtempSync(join(scratch, "cancel-"));
     const started = join(gate, "started");
@@ -179,7 +179,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
     expect(files("goal/demo")).not.toContain("a.txt");
   });
 
-  test("canceling a goal while its node asks removes the waiting job", async () => {
+  test("goal.cancel-asking: canceling a goal while its node asks removes the waiting job", async () => {
     const { repo, state, base } = goalRepo();
     const gate = mkdtempSync(join(scratch, "cancel-ask-"));
     const started = join(gate, "started");
@@ -260,7 +260,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
     expect(new Set(ids)).toEqual(new Set([goal.id, node.id]));
   }
 
-  test("a goal's export stages its jobs, events, attempt folders, memory, plan and PRs for zip", async () => {
+  test("goal.export: a goal's export stages its jobs, events, attempt folders, memory, plan and PRs for zip", async () => {
     // A fake zip on PATH copies what it was asked to archive to <out>.d, so this runs without zip.
     const bin = mkdtempSync(join(scratch, "zip-"));
     script(bin, "zip", `[ "$1 $3" = "-qr ." ] || exit 2; cp -R . "$2.d" && : > "$2"`);
@@ -278,7 +278,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
   // Needs zip and unzip on PATH, and is reported as skipped without them:
   // `vp test run tests/goals.test.ts -t "real zip"`.
   test.skipIf(!onPath("zip") || !onPath("unzip"))(
-    "a goal's export is a real zip archive (needs zip and unzip on PATH)",
+    "goal.export: a goal's export is a real zip archive (needs zip and unzip on PATH)",
     async () => {
       const { goal, node, out } = await exportedGoal();
       const entries = sh(scratch, "unzip", "-Z1", out).trim().split("\n");
@@ -287,7 +287,7 @@ echo "$key" > $key.txt; git add $key.txt; git commit -qm "$key"; git push -q ori
     },
   );
 
-  test("a node that no longer rebases gets a conflicts job on its branch, then merges", async () => {
+  test("goal.conflicts: a node that no longer rebases gets a conflicts job on its branch, then merges", async () => {
     const { repo, state, files, base } = goalRepo();
     const script = `b=$(git rev-parse --abbrev-ref HEAD); key=$(basename $b)
 case "$prompt" in
@@ -314,7 +314,7 @@ esac; ${RESULT}`;
     expect(files("goal/demo")).toContain("same.txt");
   });
 
-  test("a red integration branch pauses the goal and queues a fix at the front", async () => {
+  test("goal.red: a red integration branch pauses the goal and queues a fix at the front", async () => {
     const { repo, state, files, base } = goalRepo();
     agents({
       claude: `b=$(git rev-parse --abbrev-ref HEAD)
@@ -343,7 +343,7 @@ esac; git push -q origin HEAD:$b; ${RESULT}`,
     expect(files("goal/demo")).not.toContain("bad.txt");
   });
 
-  test("a node with a review: its findings become a fix on its branch before it merges", async () => {
+  test("goal.review: a node with a review: its findings become a fix on its branch before it merges", async () => {
     const { repo, state, base } = goalRepo();
     agents({
       claude: `b=$(git rev-parse --abbrev-ref HEAD)
@@ -367,7 +367,7 @@ esac`,
     expect(sh(repo, "git", "show", "origin/goal/demo:a.txt")).toBe("A\n");
   });
 
-  test("a pasted plan imports from YAML, and one with problems lists them and changes nothing", async () => {
+  test("goal.import: a pasted plan imports from YAML, and one with problems lists them and changes nothing", async () => {
     const { repo, state } = goalRepo();
     await expect(
       importPlanText(state, toYaml(plan(repo, [{ key: "a", after: ["x"] }]))),
@@ -381,7 +381,7 @@ esac`,
     ).toEqual(["a"]);
   });
 
-  test("goal new: the decomposer writes a plan, gets a follow-up while it's invalid, and the goal waits with it", async () => {
+  test("goal.decomposer-followup: goal new: the decomposer writes a plan, gets a follow-up while it's invalid, and the goal waits with it", async () => {
     const { repo, state, base } = goalRepo();
     const turns = join(mkdtempSync(join(scratch, "turns-")), "n");
     const valid = plan(repo, [{ key: "a" }, { key: "b", after: ["a"] }]);
@@ -408,7 +408,7 @@ if [ $n = 1 ]; then echo '{"format":"factory-plan/1","nodes":[]}' > .factory/dem
     expect(jobs.filter((job) => job.key).map((job) => job.key)).toEqual(["a", "b"]);
   });
 
-  test("a node failed for good queues a replan; a replan may change what hasn't started, and a big one waits for approval", async () => {
+  test("goal.replan: a node failed for good queues a replan; a replan may change what hasn't started, and a big one waits for approval", async () => {
     const { repo, state, base } = goalRepo();
     const replanned = plan(repo, [
       { key: "a", tier: "communicator" },
@@ -443,7 +443,7 @@ esac`,
     });
   });
 
-  test("a goal whose replan is the last job to finish still opens its final PR", async () => {
+  test("goal.replan-last: a goal whose replan is the last job to finish still opens its final PR", async () => {
     const { repo, state, github, base } = goalRepo();
     const nodes = [
       { key: "m" },
@@ -469,7 +469,7 @@ esac`;
     expect(github.calls()).toContain("pr create --base main --head goal/demo --title Demo goal");
   });
 
-  test("a goal at its attempt budget waits; approving gives it the budget again", async () => {
+  test("goal.budget: a goal at its attempt budget waits; approving gives it the budget again", async () => {
     const { repo, state, base } = goalRepo();
     agents({ claude: NODE });
     const goal = await importPlan(

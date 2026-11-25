@@ -18,7 +18,7 @@ import {
 } from "./harness.ts";
 
 describe("the factory", () => {
-  test("a tier runs on the first preset in its list whose pool isn't limited", async () => {
+  test("tier.first-free: a tier runs on the first preset in its list whose pool isn't limited", async () => {
     const base = setup(["a", "b"]);
     agents({
       pi: "echo 'You have hit your ChatGPT usage limit (plus plan). Try again in ~42 min.'; exit 1",
@@ -45,7 +45,7 @@ describe("the factory", () => {
     ]);
   });
 
-  test("a preset's workers run jobs side by side in worktrees of their own; overlapping touches wait", async () => {
+  test("touches.exclusive: a preset's workers run jobs side by side in worktrees of their own; overlapping touches wait", async () => {
     const base = setup(["a", "b", "c"]);
     const times = mkdtempSync(join(scratch, "times-"));
     agents({
@@ -74,7 +74,7 @@ describe("the factory", () => {
     expect(sh(base.repo, "git", "worktree", "list").trim().split("\n")).toHaveLength(3);
   });
 
-  test("untiered jobs go to the first free worker in settings order, tiers' presets included", async () => {
+  test("worker.settings-order: untiered jobs go to the first free worker in settings order, tiers' presets included", async () => {
     const base = setup(["a"]);
     agents({ pi: RESULT, claude: RESULT });
     tiered(base.state, {
@@ -89,7 +89,7 @@ describe("the factory", () => {
     expect(job.attempts).toMatchObject([{ outcome: "done", preset: "luna" }]);
   });
 
-  test("a pin on a worker this run doesn't have runs on a free worker of its agent, with its tuning", async () => {
+  test("worker.pin-fallback: a pin on a worker this run doesn't have runs on a free worker of its agent, with its tuning", async () => {
     const base = setup(["a"]);
     agents({ claude: `echo "args: $*"; ${RESULT}` });
     tiered(base.state, {
@@ -103,7 +103,7 @@ describe("the factory", () => {
     expect(job.attempts).toMatchObject([{ outcome: "done", preset: "c", model: "opus" }]);
   });
 
-  test("a pinned-only worker takes the jobs pinned to it and leaves the queue's and its role's", async () => {
+  test("worker.pinned-only: a pinned-only worker takes the jobs pinned to it and leaves the queue's and its role's", async () => {
     const base = setup(["a", "b", "c"]);
     agents({ claude: RESULT });
     tiered(base.state, {
@@ -120,7 +120,7 @@ describe("the factory", () => {
     expect(jobs.map((job) => job.attempts[0].preset)).toEqual(["c", "c", "haiku"]);
   });
 
-  test("agents and gates get the repo's env, with {worktree} filled in", async () => {
+  test("env.repo: agents and gates get the repo's env, with {worktree} filled in", async () => {
     const base = setup(["a"]);
     agents({ claude: `echo "target=$CARGO_TARGET_DIR"; ${RESULT}` });
     tiered(base.state, { env: { [base.repo]: { CARGO_TARGET_DIR: "{worktree}/target" } } });
@@ -130,7 +130,7 @@ describe("the factory", () => {
     expect(readFileSync(job.attempts[0].log, "utf8")).toMatch(/target=.*worktrees\/\w+\/1\/target/);
   });
 
-  test("needs no worker has: the agent is told, and the job waits for the user to verify", async () => {
+  test("needs.missing: needs no worker has: the agent is told, and the job waits for the user to verify", async () => {
     const base = setup(["a"]);
     agents({
       claude: `case "$prompt" in *"needs gpu"*) ;; *) exit 1 ;; esac; ${report(base.state, { kind: "result", text: "did it", unverified: ["shader output"] })}`,
@@ -145,7 +145,7 @@ describe("the factory", () => {
     expect(readJobs(base.state)[0].unverified).toEqual([]);
   });
 
-  test("pi's compaction threshold: a warning with the settings to add when they don't match", () => {
+  test("compact.threshold: pi's compaction threshold: a warning with the settings to add when they don't match", () => {
     const dir = mkdtempSync(join(scratch, "pi-"));
     process.env.PI_CODING_AGENT_DIR = dir;
     try {
@@ -171,7 +171,7 @@ describe("the factory", () => {
     }
   });
 
-  test("workers: each preset's, one by default, with the run's counts over the settings'", () => {
+  test("worker.counts: workers: each preset's, one by default, with the run's counts over the settings'", () => {
     const settings = {
       ...readSettings(mkdtempSync(join(scratch, "state-"))),
       presets: [
@@ -192,7 +192,7 @@ describe("the factory", () => {
     ]);
   });
 
-  test("old settings: the run agents become the first workers, merged into a preset with their tuning", () => {
+  test("worker.old-settings: old settings: the run agents become the first workers, merged into a preset with their tuning", () => {
     const settings = checkSettings({
       agents: { claude: { model: "opus" }, pi: {} },
       presets: [
