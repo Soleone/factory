@@ -88,7 +88,7 @@ The page and the CLI do the same things on the same state; `serve` is only an in
 
 ```sh
 factory start [run options]   # turn on, in the background (factory run: in the foreground)
-factory stop [--kill]         # turn off; agents at work finish their turn, the next start records it
+factory stop [--kill]         # turn off; agents at work finish and are recorded first
 factory status                # on or off, each pool and its workers, the queue
 factory add <id>... [--repo DIR] [--tier T | --preset ID | --agent NAME --model M --effort E] [--after JOB]...
                               # use the candidates the page lists; ask workwork only for missing ids

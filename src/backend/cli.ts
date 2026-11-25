@@ -152,7 +152,7 @@ http://127.0.0.1:7040), like the page.`,
   run: `Running:
   factory start [run options]  turn the factory on, in the background
   factory run [run options]    the same, in the foreground
-  factory stop [--kill]        turn it off; agents at work finish, and the next start records them;
+  factory stop [--kill]        turn it off; it starts nothing new and ends once agents at work finish;
                                --kill stops them too and puts their jobs back in the queue
   factory auto on|off          let auto mode keep the queue topped up from workwork, or not
   factory serve [--port 7040] [--host 127.0.0.1]
@@ -280,7 +280,12 @@ async function main(): Promise<void> {
   if (command === "serve") return void serve(STATE, count(values.port, "--port"), values.host);
   if (command === "stop") {
     const pid = await turnOff(STATE, values.kill);
-    return console.log(pid ? `turned off (pid ${pid})` : "already off");
+    if (!pid) return console.log("already off");
+    return console.log(
+      values.kill
+        ? `turned off (pid ${pid})`
+        : `turning off once agents at work finish (pid ${pid})`,
+    );
   }
   if (command !== "start" && command !== "run")
     throw new Error(`unknown command ${command}\n\n${OVERVIEW}`);

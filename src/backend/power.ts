@@ -21,14 +21,15 @@ export function turnOn(state: string, args: string[]): number {
 }
 
 /**
- * Stops the run. Its agents keep working and the next run records what they did; with kill they get
- * SIGTERM, then SIGKILL after 10 seconds, and their jobs go back to the queue. Returns the pid it
- * stopped, if one was running.
+ * Stops the run from starting new work; it ends once its running attempts finish and are recorded.
+ * With kill, their agents get SIGTERM, then SIGKILL after 10 seconds, their jobs go back to the
+ * queue, and this waits for the run to end. Returns the run's pid, if one was running.
  */
 export async function turnOff(state: string, kill = false): Promise<number | undefined> {
   const pid = runningPid(state);
   if (!pid) return undefined;
   process.kill(pid, kill ? "SIGINT" : "SIGTERM");
+  if (!kill) return pid;
   for (let waited = 0; alive(pid); waited++) {
     if (waited === 60) throw new Error(`pid ${pid} is still running after 30 seconds`);
     await new Promise((resolve) => setTimeout(resolve, 500));

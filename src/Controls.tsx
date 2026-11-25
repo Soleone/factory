@@ -26,7 +26,8 @@ import { WorkerName } from "@/WorkerName";
 
 /** Auto mode (fills the queue) and the factory's power button (works it). */
 export function Controls({ snapshot, act }: { snapshot: Snapshot; act: Act }) {
-  const { settings, on } = snapshot;
+  const { settings, on, status } = snapshot;
+  const stopping = on && status?.stopping;
   const [run, setRun] = useState<RunRequest>();
   const count = (preset: Preset) => run?.workers[presetId(preset)] ?? workersOf(preset);
 
@@ -52,6 +53,7 @@ export function Controls({ snapshot, act }: { snapshot: Snapshot; act: Act }) {
           render={
             <Button
               variant="outline"
+              disabled={stopping}
               onClick={(event) => {
                 const defaults = {
                   workers: {},
@@ -66,7 +68,7 @@ export function Controls({ snapshot, act }: { snapshot: Snapshot; act: Act }) {
           }
         >
           <PowerIcon data-icon="inline-start" />
-          {on ? "Turn off" : "Turn on"}
+          {stopping ? "Turning off…" : on ? "Turn off" : "Turn on"}
         </TooltipTrigger>
         <TooltipContent>Shift-click to turn on with your defaults</TooltipContent>
       </Tooltip>

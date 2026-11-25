@@ -392,6 +392,8 @@ export type Status = {
   idle: number;
   workers: Worker[];
   pools: Pool[];
+  /** Turned off: it starts nothing new and ends once its running attempts are recorded. */
+  stopping?: true;
 };
 
 export const ACTIVITY_LIMIT = 200;
