@@ -98,7 +98,7 @@ function FileBody({ url, noun }: { url: string; noun: string }) {
   return (
     <pre
       tabIndex={0}
-      className="max-h-[min(28rem,50dvh)] overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="max-h-[min(28rem,50dvh)] overflow-auto rounded-md border bg-muted/50 p-3 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
     >
       {text}
     </pre>

@@ -75,7 +75,7 @@ function DescriptionImage(props: ComponentProps<"img">) {
       type="button"
       data-description-image
       aria-label={props.alt ? `Enlarge image: ${props.alt}` : "Enlarge image"}
-      className="max-w-full cursor-zoom-in rounded-sm align-middle focus-visible:outline-2 focus-visible:outline-ring"
+      className="max-w-full cursor-zoom-in rounded-sm align-middle focus-visible:outline-1 focus-visible:outline-ring"
     >
       <img {...props} />
     </button>

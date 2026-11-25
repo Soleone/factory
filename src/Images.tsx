@@ -99,7 +99,7 @@ export function Gallery({ job, act }: { job: Job; act: Act }) {
               <button
                 key={image.file}
                 type="button"
-                className="overflow-hidden rounded-lg border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="overflow-hidden rounded-lg border focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                 aria-label={`Open ${name || image.file}`}
                 onClick={() => setShown(image.file)}
               >
