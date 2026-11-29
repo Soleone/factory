@@ -22,7 +22,7 @@ const DAY = 1440 * MINUTE
 
 /**
  * One provider's usage as a ring: the outline is what's left of the 7-day window, the number what's
- * left of the 5-hour window. The tooltip has both resets. With asOf, the reading is an old one and
+ * left of the 5-hour window. The tooltip leads with the time until each window resets. With asOf, the reading is an old one and
  * the ring fades.
  */
 export function UsageRing({
@@ -88,9 +88,9 @@ export function UsageRing({
           <Logo className="size-3.5" style={{ color }} />
           {name}
         </div>
-        <div className="grid grid-cols-[auto_auto_auto] gap-x-2 whitespace-nowrap">
-          <Row label="5 hours" window={fiveHour} />
-          <Row label="7 days" window={sevenDay} withDay />
+        <div className="flex gap-7 whitespace-nowrap">
+          <Tile label="5 hours" window={fiveHour} ink={ink} />
+          <Tile label="7 days" window={sevenDay} withDay className="text-[0.8em] opacity-80" />
         </div>
         {asOf !== undefined && (
           <div className="mt-1 opacity-70">As of {clock(asOf, Date.now() - asOf > DAY)}, no newer reading</div>
@@ -100,19 +100,31 @@ export function UsageRing({
   )
 }
 
-function Row({ label, window, withDay }: { label: string; window: UsageWindow; withDay?: boolean }) {
+/** One window as a tile led by the time until it resets, the thing you look for first. */
+function Tile({
+  label,
+  window,
+  withDay,
+  ink,
+  className,
+}: {
+  label: string
+  window: UsageWindow
+  withDay?: boolean
+  ink?: string
+  className?: string
+}) {
+  const left = window.left <= 0 ? "empty" : `${Math.round(window.left)}% left`
   return (
-    <>
-      <span className="opacity-70">{label}</span>
-      <span className="text-right font-mono tabular-nums">
-        {window.left <= 0 ? "empty" : `${Math.round(window.left)}% left`}
+    <div className={cn("grid", className)}>
+      <span className="text-[0.75em] uppercase tracking-wider opacity-70">{label}</span>
+      <span className="font-mono text-[1.6em] font-bold leading-tight tabular-nums" style={{ color: ink }}>
+        {window.resets === undefined ? "Full" : until(window.resets)}
       </span>
       <span className="opacity-70">
-        {window.resets === undefined
-          ? "starts on first use"
-          : `resets ${clock(window.resets, withDay)} · in ${until(window.resets)}`}
+        {window.resets === undefined ? "starts on first use" : `${clock(window.resets, withDay)} · ${left}`}
       </span>
-    </>
+    </div>
   )
 }
 
