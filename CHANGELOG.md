@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.5](https://github.com/Soleone/factory/compare/v0.8.1...v0.8.5) (2026-11-29)
+
+### Features
+
+* **results:** fill the new-error pill solid red ([88da619](https://github.com/Soleone/factory/commit/88da61958be8dfdafffaa6d0ea9841da3c980c5f))
+* **results:** hand a rebase that conflicts to an agent instead of the user ([1c20d23](https://github.com/Soleone/factory/commit/1c20d23a57ec31e8e1065efde43ea95f4e2581d5))
+* **results:** show a failed merge, rebase or close on its own row ([8e0604c](https://github.com/Soleone/factory/commit/8e0604cc76211c2c0af6fcdd0156c8c0b46d1c6a))
+* **run:** turning off lets running agents finish and records them ([cb6d175](https://github.com/Soleone/factory/commit/cb6d175299d1345e4357815d2b30a13080680793))
+* **ui:** one project filter for every tab, next to the tabs ([54ce566](https://github.com/Soleone/factory/commit/54ce566468f67200862865871adcfc430e93b999))
+
+### Bug Fixes
+
+* **usage-ring:** update from registry, 5 hours reset visible in the tooltip ([a37457b](https://github.com/Soleone/factory/commit/a37457bbcaaa52b483813bec85423e8280410cb2))
+
 ## [0.8.4](https://github.com/Soleone/factory/compare/v0.8.3...v0.8.4) (2026-11-29)
 
 ### Bug Fixes
