@@ -89,7 +89,7 @@ export function UsageRing({
           {name}
         </div>
         <div className="flex gap-7 whitespace-nowrap">
-          <Tile label="5 hours" window={fiveHour} ink={ink} />
+          <Tile label="5 hours" window={fiveHour} ink={usable <= WARN_AT ? ink : undefined} />
           <Tile label="7 days" window={sevenDay} withDay className="text-[0.8em] opacity-80" />
         </div>
         {asOf !== undefined && (
@@ -111,6 +111,7 @@ function Tile({
   label: string
   window: UsageWindow
   withDay?: boolean
+  /** Only a warning color: the default foreground would vanish on the inverted tooltip background. */
   ink?: string
   className?: string
 }) {
