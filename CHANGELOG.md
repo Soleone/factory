@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.3](https://github.com/Soleone/factory/compare/v0.8.2...v0.8.3) (2026-11-29)
+
+### Features
+
+* **run:** turning off lets running agents finish and records them ([6a15529](https://github.com/Soleone/factory/commit/6a155291b8f61eab5d74729f06d7bddeb4271224))
+
 ## [0.8.2](https://github.com/Soleone/factory/compare/v0.8.1...v0.8.2) (2026-11-25)
 
 ### Features
