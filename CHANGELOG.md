@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.4](https://github.com/Soleone/factory/compare/v0.8.3...v0.8.4) (2026-11-29)
+
+### Bug Fixes
+
+* **usage-ring:** update from registry, 5 hours reset visible in the tooltip ([2e81a24](https://github.com/Soleone/factory/commit/2e81a248ca77c41d798fdc88f8d4d76cd6541639))
+
 ## [0.8.3](https://github.com/Soleone/factory/compare/v0.8.2...v0.8.3) (2026-11-29)
 
 ### Features
