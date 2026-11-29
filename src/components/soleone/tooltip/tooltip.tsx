@@ -1,5 +1,3 @@
-"use client"
-
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { type ComponentProps, useEffect, useState } from "react"
 import {
