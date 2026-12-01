@@ -13,6 +13,8 @@
 
 > Why: turning off means "start nothing new", not "throw away what's half done".
 
+`factory workers add PRESET` and `factory workers remove ID` make the same [live worker changes](workers.md#presets-and-workers) as the page, without serve.
+
 ## Serve
 
 | Rule             | When                                        | Then                                                                                                                                                                               |

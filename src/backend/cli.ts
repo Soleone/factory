@@ -39,6 +39,7 @@ import { run, type RunOptions } from "./loop.ts";
 import { createRepo } from "./repos.ts";
 import { exportGoal } from "./goalExport.ts";
 import { logPath, resumeWorker, turnOff, turnOn } from "./power.ts";
+import { requestWorkerChange } from "./workerControl.ts";
 import { output, pidPath, readSettings, runningPid, STATE, writeSettings } from "./state.ts";
 import {
   openAssumptions,
@@ -154,6 +155,8 @@ http://127.0.0.1:7040), like the page.`,
   factory run [run options]    the same, in the foreground
   factory stop [--kill]        turn it off; it starts nothing new and ends once agents at work finish;
                                --kill stops them too and puts their jobs back in the queue
+  factory workers add PRESET   add one worker for this run
+  factory workers remove ID    remove an idle worker (e.g. claude#2) for this run
   factory resume <worker>      go on with a worker that paused on a fault of its own, like a failed
                                login, once that's fixed; \`factory status\` shows why it paused
   factory auto on|off          let auto mode keep the queue topped up from workwork, or not
@@ -280,6 +283,17 @@ async function main(): Promise<void> {
   if (command === "tail") return tail();
   if (command === "add") return add(args, values);
   if (command === "serve") return void serve(STATE, count(values.port, "--port"), values.host);
+  if (command === "workers") {
+    const [action, id] = args;
+    if (action !== "add" && action !== "remove")
+      throw new Error("Use workers add PRESET or workers remove ID");
+    await requestWorkerChange(STATE, {
+      action,
+      id: need(id, action === "add" ? "a preset" : "a worker"),
+    });
+    console.log(action === "add" ? `Added a worker for ${id}` : `Removed ${id}`);
+    return;
+  }
   if (command === "resume") return resume(need(args[0], "a worker"));
   if (command === "stop") {
     const pid = await turnOff(STATE, values.kill);

@@ -5,6 +5,7 @@ import { checkSettings } from "../src/backend/state.ts";
 import {
   canMerge,
   canRebase,
+  presetId,
   presetWorkers,
   prUrl,
   RESULTS_BATCH_SIZE,
@@ -14,6 +15,7 @@ import {
   type RunRequest,
   type Settings,
   type Snapshot,
+  type WorkerChange,
 } from "../src/backend/types.ts";
 import { jobContext, liveJobs, resultsPage } from "../src/backend/webHistory.ts";
 import type { PiRecord } from "../src/pi.ts";
@@ -808,7 +810,29 @@ function dispatch(
         idle: snapshot.settings.idle,
         pools: [...new Set(slots.map((slot) => slot.pool))].map((name) => ({ name, limits: 0 })),
         workers: slots,
+        presets: snapshot.settings.presets,
       };
+      return null;
+    }
+    case "POST /api/workers/change": {
+      const { action, id } = body as WorkerChange;
+      const status = snapshot.on && snapshot.status;
+      if (!status) throw new Error("The factory is off");
+      if (action === "remove") {
+        const worker = status.workers.find((worker) => worker.id === id);
+        if (worker?.state !== "idle" || status.workers.length < 2)
+          throw new Error("Only an idle worker can be removed; keep at least one worker");
+        status.workers = status.workers.filter((each) => each !== worker);
+      } else {
+        const preset = status.presets?.find((preset) => presetId(preset) === id);
+        if (!preset) throw new Error(`No preset ${id} in this run`);
+        const [worker] = presetWorkers([preset], { [id]: 1 });
+        let number = 1;
+        while (status.workers.some((each) => each.id === `${id}#${number}`)) number++;
+        status.workers.push({ ...worker, id: `${id}#${number}` });
+        if (!status.pools.some((pool) => pool.name === worker.pool))
+          status.pools.push({ name: worker.pool, limits: 0 });
+      }
       return null;
     }
     case "POST /api/off":

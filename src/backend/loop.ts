@@ -42,6 +42,7 @@ import { alive, compactAt, livePath, output, readSettings, resumePath } from "./
 import { claudeStartupRejected, noFacts, readStream, type Facts } from "./stream.ts";
 import { fiveHour } from "./usage.ts";
 import { watch } from "./triggers.ts";
+import { watchWorkerChanges } from "./workerControl.ts";
 import {
   presetWorkers,
   presetId,
@@ -56,6 +57,7 @@ import {
   type Status,
   type UsageWindow,
   type Worker,
+  type WorkerChange,
 } from "./types.ts";
 
 export type RunOptions = {
@@ -144,8 +146,10 @@ export async function run(options: RunOptions): Promise<string> {
   if (slots.length === 0)
     throw new Error("no workers; give one a count above 0 under Settings, Workers");
   const pools = new Map<string, Pool>();
+  const numbers = new Map<string, number>();
   for (const { worker } of slots) {
     pools.set(worker.pool, { name: worker.pool, limits: 0 });
+    numbers.set(worker.preset, (numbers.get(worker.preset) ?? 0) + 1);
     // A resume asked of an earlier run's worker isn't this one's.
     rmSync(resumePath(state, worker.id), { force: true });
   }
@@ -174,6 +178,7 @@ export async function run(options: RunOptions): Promise<string> {
       limit: options.limit,
       idle: options.idleMs / MINUTE,
       workers: slots.map((slot) => slot.worker),
+      presets: settings.presets,
       pools: [...pools.values()],
       stopping: stopping || undefined,
     };
@@ -309,11 +314,11 @@ export async function run(options: RunOptions): Promise<string> {
     return !pool.until && !pool.stopped && (worker === self || worker.state === "idle");
   };
   /** The slots that take queue and role work: all but the pinned-only ones. */
-  const shared = slots.filter((slot) => !slot.preset.pinnedOnly);
+  const shared = () => slots.filter((slot) => !slot.preset.pinnedOnly);
   const free = (preset: string, self: Worker) =>
-    shared.some(({ worker }) => worker.preset === preset && available(worker, self));
+    shared().some(({ worker }) => worker.preset === preset && available(worker, self));
   const usable = (preset: string) =>
-    shared.some(
+    shared().some(
       ({ worker }) =>
         worker.preset === preset &&
         worker.agent !== IMAGE_AGENT &&
@@ -423,17 +428,21 @@ export async function run(options: RunOptions): Promise<string> {
    * when it names one. A pin on a preset this run has no worker for lands here, on the pin's tuning.
    */
   const firstFree = (agent: string | undefined, self: Worker) =>
-    shared.find(({ worker }) => (agent ?? worker.agent) === worker.agent && available(worker, self))
-      ?.worker;
+    shared().find(
+      ({ worker }) => (agent ?? worker.agent) === worker.agent && available(worker, self),
+    )?.worker;
 
   async function work(slot: Slot, handed?: Handed): Promise<void> {
     const { worker } = slot;
     const pool = pools.get(worker.pool)!;
-    while (!ended()) {
+    while (!ended() && slots.includes(slot)) {
       topUp();
       lookOut();
       moveOnFromAsks();
       if (!pool.stopped && !handed) await Promise.all([keepReserve(pool), checkSetup()]);
+      // Removal can happen while an idle slot awaits the reserve or setup check.
+      if (!slots.includes(slot)) return;
+      if (ended() && !handed) break;
       // Another worker can stop this pool while we await the usage read.
       if (pool.stopped) return set(worker, { state: "stopped", reason: pool.stopped });
       if (pool.until) {
@@ -963,16 +972,31 @@ export async function run(options: RunOptions): Promise<string> {
   options.signal?.addEventListener("abort", aborted);
   const stopMirror = mirrorTasks(state, settings, log);
   writeStatus();
+  let stopWorkerChanges: (() => void) | undefined;
   try {
     // Retried after every goal job; a failed fetch here shouldn't keep the factory off.
     await finishGoals(state, log).catch((error: Error) =>
       log(`can't finish goals: ${error.message.trim().split("\n")[0]}`),
     );
-    await Promise.all(slots.map((slot) => work(slot, handed.get(slot))));
+    await new Promise<void>((resolve, reject) => {
+      let working = 0;
+      const start = (slot: Slot) => {
+        working++;
+        void work(slot, handed.get(slot)).then(() => {
+          if (--working === 0) resolve();
+        }, reject);
+      };
+      stopWorkerChanges = watchWorkerChanges(state, id, (change) => {
+        if (ended()) throw new Error("The factory is turning off");
+        resize(change, start);
+      });
+      for (const slot of slots) start(slot);
+    });
   } catch (error) {
     kill();
     throw error;
   } finally {
+    stopWorkerChanges?.();
     process.off("SIGTERM", handOff);
     process.off("SIGINT", kill);
     options.signal?.removeEventListener("abort", aborted);
@@ -984,6 +1008,43 @@ export async function run(options: RunOptions): Promise<string> {
     );
   }
   return id;
+
+  function resize({ action, id }: WorkerChange, start: (slot: Slot) => void): void {
+    if (action === "remove") {
+      const index = slots.findIndex(({ worker }) => worker.id === id);
+      if (index < 0) throw new Error(`No worker ${id} in this run`);
+      if (slots[index].worker.state !== "idle") throw new Error(`${id} is no longer idle`);
+      if (
+        !slots.some(
+          (slot, i) =>
+            i !== index && slot.worker.state !== "stopped" && !pools.get(slot.worker.pool)?.stopped,
+        )
+      )
+        throw new Error("Keep at least one worker while the factory is on");
+      slots.splice(index, 1);
+      writeStatus();
+      log(`removed worker ${id}`);
+      return;
+    }
+    const preset = settings.presets.find((preset) => presetId(preset) === id);
+    if (!preset) throw new Error(`No preset ${id} in this run`);
+    const [worker] = presetWorkers([preset], { [id]: 1 });
+    const pool = pools.get(worker.pool) ?? { name: worker.pool, limits: 0 };
+    if (pool.stopped) throw new Error(`${worker.pool} is out of limits for this run`);
+    const number = (numbers.get(id) ?? 0) + 1;
+    numbers.set(id, number);
+    worker.id = `${id}#${number}`;
+    rmSync(resumePath(state, worker.id), { force: true });
+    pools.set(worker.pool, pool);
+    const index = slots.findIndex(
+      (slot) => settings.presets.indexOf(slot.preset) > settings.presets.indexOf(preset),
+    );
+    const slot = { preset, worker };
+    slots.splice(index < 0 ? slots.length : index, 0, slot);
+    writeStatus();
+    log(`added worker ${worker.id}`);
+    start(slot);
+  }
 }
 
 type Handed = { job: Job; live: Live };

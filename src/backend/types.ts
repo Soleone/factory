@@ -56,6 +56,9 @@ export type Pin = Partial<Pick<Job, "agent" | "model" | "effort" | "preset" | "t
 /** A run asked for from the page: this run's worker counts by preset id, over the settings'. */
 export type RunRequest = Pick<Settings, "limit" | "until"> & { workers: Record<string, number> };
 
+/** Add names a preset; remove names an existing slot. */
+export type WorkerChange = { action: "add" | "remove"; id: string };
+
 /** stopped: the factory was turned off with --kill while the agent worked. timeout: no output for `idle` minutes. */
 export type Outcome = "done" | "failed" | "limited" | "timeout" | "stopped";
 
@@ -394,6 +397,8 @@ export type Status = {
   /** Minutes without a sign of life before an attempt times out. */
   idle: number;
   workers: Worker[];
+  /** Presets available for this run, including ones with no slots yet. */
+  presets?: Preset[];
   pools: Pool[];
   /** Turned off: it starts nothing new and ends once its running attempts are recorded. */
   stopping?: true;
