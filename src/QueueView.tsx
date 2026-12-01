@@ -3,6 +3,8 @@ import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react"
 import { useState, type PointerEvent, type ReactNode, type Ref } from "react";
 import { api, type Act } from "@/api";
 import {
+  poolOf,
+  presetId,
   presetWorkers,
   type Job,
   type Pool as PoolUsage,
@@ -21,6 +23,7 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { confirm } from "@/Confirm";
 import { clock, itemTitle, minutesSince } from "@/format";
 import { PinChip } from "@/PinMenu";
 import { ProviderLogo, providerOf, WorkerName } from "@/WorkerName";
@@ -28,6 +31,7 @@ import { TierBadge } from "@/TierBadge";
 import { ReorderHandle } from "@/ReorderHandle";
 import { Row, Section } from "@/Row";
 import { RowGroup } from "@/components/variants/item";
+import { WorkerAddButton } from "@/components/variants/worker-add-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/soleone/tooltip/tooltip";
 import { StateIcon, StatePill, TaskDetails } from "@/TaskDetails";
 
@@ -98,18 +102,47 @@ function workerState(worker: Worker): string {
  */
 function Pool({ status, presets, act }: { status: Status | null; presets: Preset[]; act: Act }) {
   const workers = status?.workers ?? presetWorkers(presets);
-  const pools =
-    status?.pools ??
-    [...new Set(workers.map((worker) => worker.pool))].map((name): PoolUsage => ({
-      name,
-      limits: 0,
-    }));
+  const runPresets = status?.presets;
+  const poolNames = new Set([
+    ...workers.map((worker) => worker.pool),
+    ...(runPresets ?? []).map(poolOf),
+  ]);
+  const pools = [...poolNames].map(
+    (name): PoolUsage => status?.pools.find((pool) => pool.name === name) ?? { name, limits: 0 },
+  );
+  const liveCount = workers.filter(
+    (worker) =>
+      worker.state !== "stopped" && !pools.find((pool) => pool.name === worker.pool)?.stopped,
+  ).length;
+  const [changing, setChanging] = useState(false);
+  const canResize = status && runPresets && !status.stopping;
+  const resize = async (action: "add" | "remove", id: string) => {
+    if (!canResize || changing) return;
+    if (
+      action === "remove" &&
+      !(await confirm({
+        title: `Remove ${id}?`,
+        description:
+          "This removes one idle worker for the current run only. Your default worker counts stay the same.",
+        action: "Remove worker",
+      }))
+    )
+      return;
+    setChanging(true);
+    try {
+      await act(() => api.changeWorker({ action, id }, status));
+    } finally {
+      setChanging(false);
+    }
+  };
   return (
     <aside className={`flex flex-col gap-5 lg:col-start-2 ${status ? "" : "opacity-60"}`}>
       {pools.map((pool) => {
         const inPool = workers.filter((worker) => worker.pool === pool.name);
         const busy = inPool.filter((worker) => worker.job).length;
-        const kinds = [...new Set(inPool.map((worker) => worker.preset))];
+        const kinds = runPresets
+          ?.filter((preset) => poolOf(preset) === pool.name)
+          .map(presetId) ?? [...new Set(inPool.map((worker) => worker.preset))];
         const paused = status ? inPool.filter((worker) => worker.state === "paused") : [];
         const pause =
           pool.stopped ??
@@ -130,26 +163,57 @@ function Pool({ status, presets, act }: { status: Status | null; presets: Preset
             <ul className="flex flex-col gap-1.5">
               {kinds.map((kind) => {
                 const same = inPool.filter((worker) => worker.preset === kind);
+                const preset = runPresets?.find((preset) => presetId(preset) === kind);
                 return (
                   <li key={kind} className="flex items-center justify-between gap-3">
-                    <WorkerName of={same[0]} logo={false} />
-                    <span className="flex shrink-0 gap-1">
-                      {same.map((worker) => (
-                        <Tooltip key={worker.id}>
+                    <WorkerName of={preset ?? same[0]} logo={false} />
+                    <div className="flex items-center justify-end gap-1">
+                      <span className="flex flex-wrap justify-end gap-1">
+                        {same.map((worker) => {
+                          const removable =
+                            canResize && !pool.stopped && liveCount > 1 && worker.state === "idle";
+                          const dot = `size-2.5 shrink-0 rounded-full ${DOT[worker.job ? "working" : worker.state]}`;
+                          return (
+                            <Tooltip key={worker.id}>
+                              <TooltipTrigger
+                                render={
+                                  removable ? (
+                                    <button
+                                      type="button"
+                                      className={`${dot} hover:border-foreground focus-visible:outline focus-visible:outline-offset-1 focus-visible:outline-ring`}
+                                      aria-label={`Remove ${worker.id}`}
+                                      disabled={changing}
+                                      onClick={() => void resize("remove", worker.id)}
+                                    />
+                                  ) : (
+                                    <span className={dot} />
+                                  )
+                                }
+                              />
+                              <TooltipContent>
+                                {worker.id},{" "}
+                                {status ? workerState(worker) : "starts when the factory is on"}
+                                {removable && " · click to remove"}
+                              </TooltipContent>
+                            </Tooltip>
+                          );
+                        })}
+                      </span>
+                      {runPresets && (
+                        <Tooltip>
                           <TooltipTrigger
                             render={
-                              <span
-                                className={`size-2.5 rounded-full ${DOT[worker.job ? "working" : worker.state]}`}
+                              <WorkerAddButton
+                                aria-label={`Add worker for ${kind}`}
+                                disabled={!canResize || changing || Boolean(pool.stopped)}
+                                onClick={() => void resize("add", kind)}
                               />
                             }
                           />
-                          <TooltipContent>
-                            {worker.id},{" "}
-                            {status ? workerState(worker) : "starts when the factory is on"}
-                          </TooltipContent>
+                          <TooltipContent>Add one worker for this run</TooltipContent>
                         </Tooltip>
-                      ))}
-                    </span>
+                      )}
+                    </div>
                   </li>
                 );
               })}

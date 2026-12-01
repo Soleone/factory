@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { addJobs, promptImagesDir, readJobs, removeJob, type Event } from "../src/backend/jobs.ts";
 import { agentModels } from "../src/backend/models.ts";
-import { readSettings, writeSettings } from "../src/backend/state.ts";
+import { run } from "../src/backend/loop.ts";
+import { pidPath, readSettings, writeSettings } from "../src/backend/state.ts";
 import {
   onTrain,
   RESULTS_BATCH_SIZE,
@@ -31,6 +32,7 @@ import {
   repoWithOrigin,
   setup,
   options,
+  status,
   work,
   RESULT,
   OK,
@@ -38,6 +40,62 @@ import {
 } from "./harness.ts";
 
 describe("the factory", () => {
+  test("worker.live-counts: add a slot to a live run and remove only an idle slot", async () => {
+    const base = setup(["a", "b"]);
+    const release = join(base.state, "release");
+    const settings = {
+      ...readSettings(base.state),
+      presets: [{ agent: "claude" }, { agent: "claude", id: "extra", workers: 0 }],
+    };
+    writeSettings(base.state, settings);
+    agents({
+      claude: `case "$prompt" in *"do a"*) while [ ! -f '${release}' ]; do sleep 0.05; done;; esac; ${RESULT}`,
+    });
+    const a = base.pick("a");
+    const server = serve(base.state, 0, "127.0.0.1", () => ({}));
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    const controller = new AbortController();
+    writeFileSync(pidPath(base.state), `${process.pid}\n`);
+    const running = run({ ...options(base, {}), signal: controller.signal });
+    const workers = () => status(base.state).workers;
+    try {
+      await expect.poll(() => workers()[0]?.job).toBe(a.id);
+      const { run: id, pid } = status(base.state);
+      const change = (action: "add" | "remove", worker: string, runId = id) =>
+        fetch(`http://127.0.0.1:${port}/api/workers/change`, {
+          method: "POST",
+          body: JSON.stringify({ action, id: worker, run: runId, pid }),
+        });
+      expect((await change("add", "extra", "previous-run")).status).toBe(400);
+      expect((await change("add", "extra")).ok).toBe(true);
+      const b = base.pick("b", { preset: "extra", agent: "claude" });
+      await expect
+        .poll(() => readJobs(base.state).find((job) => job.id === b.id)?.attempts[0]?.preset)
+        .toBe("extra");
+      expect(await (await change("remove", "claude#1")).json()).toEqual({
+        error: "claude#1 is no longer idle",
+      });
+      expect((await change("remove", "extra#1")).ok).toBe(true);
+      expect(workers()).toMatchObject([{ id: "claude#1", state: "working", job: a.id }]);
+      expect((await change("add", "extra")).ok).toBe(true);
+      expect((await change("remove", "extra#1")).status).toBe(400);
+      expect((await change("remove", "extra#2")).ok).toBe(true);
+      writeFileSync(release, "");
+      await expect.poll(() => workers()[0]?.state).toBe("idle");
+      expect(await (await change("remove", "claude#1")).json()).toEqual({
+        error: "Keep at least one worker while the factory is on",
+      });
+      expect(status(base.state).run).toBe(id);
+      expect(readSettings(base.state).presets).toEqual(settings.presets);
+    } finally {
+      writeFileSync(release, "");
+      controller.abort();
+      server.close();
+      await running;
+    }
+  });
+
   test("stream.handed-off: a running job tells the page once its handed-off agent has exited", () => {
     const state = mkdtempSync(join(scratch, "exited-"));
     const dir = join(state, "attempt");

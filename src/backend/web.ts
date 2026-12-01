@@ -36,6 +36,7 @@ import {
   setPrError,
 } from "./jobs.ts";
 import { resumeWorker, turnOff, turnOn } from "./power.ts";
+import { requestWorkerChange } from "./workerControl.ts";
 import { closePr, Conflicts, mergePr, prCache, readPrDetails, rebasePr } from "./review.ts";
 import {
   approveGoal,
@@ -76,6 +77,7 @@ import {
   type Snapshot,
   type Status,
   type Tier,
+  type WorkerChange,
   USAGE_POOLS,
 } from "./types.ts";
 
@@ -370,6 +372,8 @@ export function serve(
     },
     "POST /api/off": () => turnOff(state),
     "POST /api/workers/resume": (body: { id: string }) => resumeWorker(state, body.id),
+    "POST /api/workers/change": (body: WorkerChange & Pick<Status, "run" | "pid">) =>
+      requestWorkerChange(state, body, body),
     "POST /api/images": (body: {
       prompt: string;
       repo?: string;
