@@ -1,4 +1,4 @@
-import { PlusIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react";
 import { useState, type PointerEvent, type ReactNode, type Ref } from "react";
 import { api, type Act } from "@/api";
@@ -31,6 +31,7 @@ import { TierBadge } from "@/TierBadge";
 import { ReorderHandle } from "@/ReorderHandle";
 import { Row, Section } from "@/Row";
 import { RowGroup } from "@/components/variants/item";
+import { WorkerAddButton } from "@/components/variants/worker-add-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/soleone/tooltip/tooltip";
 import { StateIcon, StatePill, TaskDetails } from "@/TaskDetails";
 
@@ -166,32 +167,26 @@ function Pool({ status, presets, act }: { status: Status | null; presets: Preset
                 return (
                   <li key={kind} className="flex items-center justify-between gap-3">
                     <WorkerName of={preset ?? same[0]} logo={false} />
-                    <div className="flex items-center justify-end">
-                      <span className="flex flex-wrap justify-end">
+                    <div className="flex items-center justify-end gap-1">
+                      <span className="flex flex-wrap justify-end gap-1">
                         {same.map((worker) => {
                           const removable =
                             canResize && !pool.stopped && liveCount > 1 && worker.state === "idle";
-                          const dot = (
-                            <span
-                              className={`size-2.5 rounded-full ${DOT[worker.job ? "working" : worker.state]}`}
-                            />
-                          );
+                          const dot = `size-2.5 shrink-0 rounded-full ${DOT[worker.job ? "working" : worker.state]}`;
                           return (
                             <Tooltip key={worker.id}>
                               <TooltipTrigger
                                 render={
                                   removable ? (
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-xs"
+                                    <button
+                                      type="button"
+                                      className={`${dot} hover:border-foreground focus-visible:outline focus-visible:outline-offset-1 focus-visible:outline-ring`}
                                       aria-label={`Remove ${worker.id}`}
                                       disabled={changing}
                                       onClick={() => void resize("remove", worker.id)}
-                                    >
-                                      {dot}
-                                    </Button>
+                                    />
                                   ) : (
-                                    <span className="grid size-6 place-items-center">{dot}</span>
+                                    <span className={dot} />
                                   )
                                 }
                               />
@@ -208,17 +203,13 @@ function Pool({ status, presets, act }: { status: Status | null; presets: Preset
                         <Tooltip>
                           <TooltipTrigger
                             render={
-                              <Button
-                                variant="ghost"
-                                size="icon-xs"
+                              <WorkerAddButton
                                 aria-label={`Add worker for ${kind}`}
                                 disabled={!canResize || changing || Boolean(pool.stopped)}
                                 onClick={() => void resize("add", kind)}
                               />
                             }
-                          >
-                            <PlusIcon />
-                          </TooltipTrigger>
+                          />
                           <TooltipContent>Add one worker for this run</TooltipContent>
                         </Tooltip>
                       )}
