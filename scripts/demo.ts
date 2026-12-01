@@ -58,26 +58,29 @@ function demoGoal(at: string, run: string): Job[] {
     attention: "decide",
     title,
   });
-  const attempt = (
-    outcome: "done" | "failed",
+  const earlier = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
+  const completedAttempt = (
     preset: string,
     peak: number,
     compactions: number,
-  ) => ({
-    run,
-    agent: preset.startsWith("opus") ? "claude" : "pi",
-    model: preset.startsWith("opus") ? "opus" : "openai/gpt-6.2-sol",
-    preset,
-    start: new Date(Date.parse(at) - 40 * 60_000).toISOString(),
-    end: new Date(Date.parse(at) - 20 * 60_000).toISOString(),
-    outcome,
-    log: `runs/${run}/goal-1/agent.log`,
-    turns: 2,
-    followups: 1,
-    peak,
-    compactions,
-    tokens: { input: 40_000, cached: 900_000, output: 30_000 },
-  });
+  ): Job["attempts"][number] => {
+    const isOpus = preset.startsWith("opus");
+    return {
+      run,
+      agent: isOpus ? "claude" : "pi",
+      model: isOpus ? "opus" : "openai/gpt-6.2-sol",
+      preset,
+      start: earlier(40),
+      end: earlier(20),
+      outcome: "done",
+      log: `runs/${run}/goal-1/agent.log`,
+      turns: 2,
+      followups: 1,
+      peak,
+      compactions,
+      tokens: { input: 40_000, cached: 900_000, output: 30_000 },
+    };
+  };
   const node = (id: string, title: string, rest: Partial<Job>): Job => ({
     ...BLANK,
     id,
@@ -94,7 +97,6 @@ function demoGoal(at: string, run: string): Job[] {
     prompt: `Build ${title.toLowerCase()}.`,
     ...rest,
   });
-  const earlier = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
   // A milestone never runs: no tier, prompt, touches or gates.
   const milestone = (id: string, title: string, rest: Partial<Job>) =>
     node(id, title, { gates: [], touches: [], prompt: "", ...rest });
@@ -141,7 +143,7 @@ function demoGoal(at: string, run: string): Job[] {
       state: "done",
       touches: [],
       gates: [],
-      attempts: [attempt("done", "opus", 60_000, 0)],
+      attempts: [completedAttempt("opus", 60_000, 0)],
     }),
     milestone("core", "Milestone: core", { state: "done" }),
     milestone("formats", "Milestone: formats", { after: ["core"] }),
@@ -150,7 +152,7 @@ function demoGoal(at: string, run: string): Job[] {
       parent: "core",
       tier: "builder",
       state: "done",
-      attempts: [attempt("done", "sol", 150_000, 1)],
+      attempts: [completedAttempt("sol", 150_000, 1)],
       notes: [
         {
           at,
@@ -184,7 +186,7 @@ function demoGoal(at: string, run: string): Job[] {
       state: "done",
       checkpoint: true,
       unverified: ["checked in a browser"],
-      attempts: [attempt("done", "luna", 260_000, 3)],
+      attempts: [completedAttempt("luna", 260_000, 3)],
       notes: [{ at, attempt: 1, kind: "factory", text: "merged into goal/export" }],
     }),
     node("xlsx", "XLSX format", { parent: "formats", tier: "builder", needs: ["display"] }),
@@ -526,7 +528,7 @@ function demoChat() {
     send(page, model);
     for (const message of messagesOf()) send(page, { type: "message_start", message });
   };
-  const show = (id: string | undefined) => {
+  const selectChat = (id: string | undefined) => {
     current = id;
     for (const page of pages) {
       send(page, { type: "reset" });
@@ -579,10 +581,9 @@ function demoChat() {
           ],
         },
       );
-      return show(current);
+      return selectChat(current);
     },
-    open: (id: string) => show(id),
-    fresh: () => show(undefined),
+    selectChat,
   };
 }
 
@@ -614,22 +615,24 @@ export function demoApi(): Plugin {
                 path === `/${log}` || path === `/${log.replace(/agent\.log$/, "prompt.md")}`,
             );
           response.writeHead(attempt ? 200 : 404, { "content-type": "text/plain; charset=utf-8" });
-          return response.end(
-            attempt
-              ? path.endsWith("prompt.md")
-                ? "Demo prompt: review the sample task and run tests.\n"
-                : `${attempt.error ?? "Reviewed the sample task.\n\nChanges\n  Added coverage for empty exports and quoted values.\n\nVerification\n  ✓ All 12 tests passed.\n  Opened a demo PR for review."}\n`
-              : "not found",
-          );
+          if (!attempt) return response.end("not found");
+          if (path.endsWith("prompt.md")) {
+            return response.end("Demo prompt: review the sample task and run tests.\n");
+          }
+          const log =
+            attempt.error ??
+            "Reviewed the sample task.\n\nChanges\n  Added coverage for empty exports and quoted values.\n\nVerification\n  ✓ All 12 tests passed.\n  Opened a demo PR for review.";
+          return response.end(`${log}\n`);
         }
         if (!path.startsWith("/api/")) return next();
-        if (`${request.method} ${path}` === "GET /api/chat") return chat.listen(response);
+        const route = `${request.method} ${path}`;
+        if (route === "GET /api/chat") return chat.listen(response);
         try {
           let text = "";
           for await (const chunk of request) text += chunk;
           const result = dispatch(
             snapshot,
-            `${request.method} ${path}`,
+            route,
             text ? JSON.parse(text) : undefined,
             searchParams,
           );
@@ -817,9 +820,9 @@ function dispatch(
     case "POST /api/chat":
       return chat.say(body as { message: string; images?: { data: string; mimeType: string }[] });
     case "POST /api/chat/new":
-      return chat.fresh();
+      return chat.selectChat(undefined);
     case "POST /api/chat/open":
-      return chat.open((body as { id: string }).id);
+      return chat.selectChat((body as { id: string }).id);
     case "POST /api/chat/abort":
     case "POST /api/chat/answer":
       return null;
