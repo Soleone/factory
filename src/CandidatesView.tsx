@@ -123,11 +123,7 @@ export function CandidatesView({
       ended > scannedAt(scans, item.repo, item.blueprint)
     );
   };
-  /** The job a candidate is already in, if it's still under way. */
-  const pending = (item: Item) => {
-    const job = jobs.get(key(item));
-    return job && UNDER_WAY.includes(taskState(job, snapshot.prs)) ? job : undefined;
-  };
+  const pending = (item: Item) => UNDER_WAY.includes(taskState(jobs.get(key(item)), snapshot.prs));
 
   const inProject = project === null ? items : items.filter((item) => item.repo === project);
   const inRepo = inProject.filter((item) => !stale(item));
@@ -225,6 +221,20 @@ export function CandidatesView({
         )}
       </EmptyContent>
     </Empty>
+  );
+
+  const renderCandidate = (item: Item) => (
+    <CandidateRow
+      key={key(item)}
+      item={item}
+      latestJob={jobs.get(key(item))}
+      blueprint={described.get(item.blueprint)?.description}
+      checked={selected.has(key(item))}
+      onCheckedChange={(checked) => select([item], checked)}
+      onQueue={(pin) => queue([item], pin)}
+      snapshot={snapshot}
+      act={act}
+    />
   );
 
   return (
@@ -379,35 +389,17 @@ export function CandidatesView({
             >
               <RowGroup>
                 {groups.slice(0, shown).map((group) => {
-                  const candidate = (item: Item) => (
-                    <CandidateRow
-                      key={key(item)}
-                      item={item}
-                      job={pending(item)}
-                      last={pending(item) ? undefined : jobs.get(key(item))}
-                      blueprint={described.get(item.blueprint)?.description}
-                      checked={selected.has(key(item))}
-                      onCheckedChange={(checked) => select([item], checked)}
-                      onQueue={(pin) => queue([item], pin)}
-                      snapshot={snapshot}
-                      act={act}
-                    />
-                  );
-                  if (group.length === 1) return candidate(group[0]);
+                  if (group.length === 1) return renderCandidate(group[0]);
+                  const queueable = group.filter((item) => !pending(item));
                   return (
                     <CandidateGroup
                       key={key(group[0])}
                       items={group}
-                      open={group.filter((item) => !pending(item))}
+                      open={queueable}
                       selected={selected}
-                      onCheckedChange={(checked) =>
-                        select(
-                          group.filter((item) => !pending(item)),
-                          checked,
-                        )
-                      }
+                      onCheckedChange={(checked) => select(queueable, checked)}
                     >
-                      {group.map(candidate)}
+                      {group.map(renderCandidate)}
                     </CandidateGroup>
                   );
                 })}
@@ -618,8 +610,7 @@ function CandidateGroup({
 
 function CandidateRow({
   item,
-  job,
-  last,
+  latestJob,
   blueprint,
   checked,
   onCheckedChange,
@@ -628,10 +619,7 @@ function CandidateRow({
   act,
 }: {
   item: Item;
-  /** The job it's in, while that's under way. */
-  job?: Job;
-  /** The job it was last in, now finished: workwork offers it again. */
-  last?: Job;
+  latestJob?: Job;
   blueprint?: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -639,12 +627,14 @@ function CandidateRow({
   snapshot: Snapshot;
   act: Act;
 }) {
+  const latestState = taskState(latestJob, snapshot.prs);
+  const activeJob = UNDER_WAY.includes(latestState) ? latestJob : undefined;
   const queueButton = <QueueButton label="Queue" settings={snapshot.settings} onQueue={onQueue} />;
   return (
     <Row
       leading={
-        job ? (
-          <StateIcon state={taskState(job, snapshot.prs)} />
+        activeJob ? (
+          <StateIcon state={latestState} />
         ) : (
           <NeutralCheckbox
             aria-label={`Select ${itemTitle(item)}`}
@@ -656,28 +646,28 @@ function CandidateRow({
       title={
         <TaskDetails
           item={item}
-          job={job}
+          job={activeJob}
           blueprint={blueprint}
           snapshot={snapshot}
           act={act}
-          actions={!job && queueButton}
+          actions={!activeJob && queueButton}
         />
       }
       meta={
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <StatePill state={taskState(job, snapshot.prs)} />
+          <StatePill state={activeJob ? latestState : "candidate"} />
           {[
             item.blueprint,
             item.attention,
             item.id,
-            last && `last run ${taskState(last, snapshot.prs)}`,
+            !activeJob && latestJob && `last run ${latestState}`,
           ]
             .filter(Boolean)
             .join(" · ")}
         </span>
       }
     >
-      {!job && queueButton}
+      {!activeJob && queueButton}
     </Row>
   );
 }
