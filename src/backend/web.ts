@@ -296,6 +296,7 @@ export function serve(
       tier: Tier;
       title?: string;
       machine?: boolean;
+      images?: Omit<PiImage, "type">[];
     }) => addOwnJob(state, body),
     "POST /api/jobs/remove": (_, id) => removeJob(state, id),
     "POST /api/jobs/retry": (_, id) => retryJob(state, id),

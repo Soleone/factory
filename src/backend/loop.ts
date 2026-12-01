@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { agent as makeAgent, classify, IMAGE_AGENT, resetTime, type Agent } from "./agents.ts";
+import { claudeUserMessage } from "./claude.ts";
 import { generate, type Generated } from "./images.ts";
 import {
   GitIdentityError,
@@ -31,6 +32,7 @@ import {
   answer,
   autoPicks,
   endJob,
+  promptImagesDir,
   queueReviewFix,
   ready,
   readJobs,
@@ -606,7 +608,12 @@ export async function run(options: RunOptions): Promise<string> {
         const env = envFor(job, live.worktree);
         await requireIdentity(worktreeGit(live.worktree, env));
         if (stopping && !turned) return undefined;
-        live.pid = startAgent(agentOf(), live, job.id, env);
+        const agent = agentOf();
+        const input =
+          live.turns === (live.sessionTurn ?? 1) && job.promptImages?.length
+            ? attachPromptImages(state, job, agent, live)
+            : live.turn;
+        live.pid = startAgent(agent, live, input, job.id, env);
         writeLive(state, job.id, live);
       }
       const { code, facts, timedOut, text } = await finishTurn(worker, live);
@@ -1094,12 +1101,35 @@ function slice(path: string, from: number, to: number): string {
   }
 }
 
+function attachPromptImages(state: string, job: Job, agent: Agent, live: Live): string {
+  const dir = promptImagesDir(state, job.id);
+  if (agent.name === "pi") {
+    agent.args.push(...job.promptImages!.map(({ file }) => `@${join(dir, file)}`));
+    return live.turn;
+  }
+  const images = job.promptImages!.map(({ file, mimeType }) => ({
+    mimeType,
+    data: readFileSync(join(dir, file), "base64"),
+  }));
+  const input = join(live.dir, "prompt-input.jsonl");
+  const message = claudeUserMessage(readFileSync(live.turn, "utf8"), images);
+  writeFileSync(input, `${JSON.stringify(message)}\n`);
+  agent.args.push("--input-format", "stream-json");
+  return input;
+}
+
 /**
  * The agent in its own process group, so a timeout or kill takes down everything it started, and
  * detached, so it outlives a run that hands it off. The shell in between reads the turn from a file
  * and writes the exit code to one, both of which outlast this process. Returns the group's pid.
  */
-function startAgent(agent: Agent, live: Live, job: string, env: Record<string, string>): number {
+function startAgent(
+  agent: Agent,
+  live: Live,
+  input: string,
+  job: string,
+  env: Record<string, string>,
+): number {
   const log = openSync(live.begun.log, "a");
   const child = spawn(
     "sh",
@@ -1108,7 +1138,7 @@ function startAgent(agent: Agent, live: Live, job: string, env: Record<string, s
       'dir=$1; turn=$2; shift 2; "$@" <"$turn"; echo $? >"$dir/exit"',
       "sh",
       live.dir,
-      live.turn,
+      input,
       agent.command,
       ...agent.args,
     ],

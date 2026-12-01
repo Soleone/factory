@@ -21,6 +21,7 @@ One queue holds every job that hasn't finished. Workers take from its front.
 | `add.all-or-none`         | One of the ids can't be found, or workwork can't list the repo                  | None of them queue, and the error says what's missing and what to do                        |
 | `add.check-first`         | `factory add` has a pin or `--after` that is wrong                              | It fails on that before looking up any candidate                                            |
 | `add.own-job`             | You queue a prompt of your own (Add work → Job, or `factory add --prompt FILE`) | It queues for the role or preset you chose; its title is its first line unless you gave one |
+| `add.prompt-images`       | You paste images into the prompt on Add work → Job                              | You can preview and remove them; the agent gets the remaining images with the prompt        |
 | `add.batch`               | You select candidates, or a whole blueprint, on Add work → Candidates           | They queue together, one job each                                                           |
 | `add.after`               | A job is added `--after` another                                                | It waits until that job is done                                                             |
 | `add.same-blueprint-once` | The same candidate is queued while a job for it is still unfinished             | It queues once                                                                              |

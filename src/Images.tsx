@@ -35,6 +35,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { AnchoredDialogContent } from "@/components/variants/dialog";
 import { repoName } from "@/format";
+import { readImage } from "@/lib/readImage";
 
 const NO_PROJECT = "none";
 const imageUrl = (job: Job, file: string) => `/images/${job.id}/${file}`;
@@ -427,18 +428,6 @@ function IconAction({ label, ...props }: { label: string } & ComponentProps<type
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
-}
-
-function readImage(file: Blob) {
-  return new Promise<AgentImage>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = reader.result as string;
-      resolve({ mimeType: file.type, data: url.slice(url.indexOf(",") + 1) });
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 async function fetchImage(url: string) {

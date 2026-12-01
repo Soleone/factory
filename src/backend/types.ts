@@ -291,6 +291,8 @@ export type Job = Tuning & {
   notes: Note[];
   /** For jobs that aren't workwork's, which asks workwork for the rest. */
   prompt?: string;
+  /** Attachments for the first prompt of a coding session, kept outside the checkout. */
+  promptImages?: { file: string; mimeType: string }[];
   /** Jobs that have to be done before this one starts. */
   after: string[];
   parent?: string;
