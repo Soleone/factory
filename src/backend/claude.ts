@@ -40,6 +40,19 @@ export type PiRecord = { type: string; [field: string]: unknown };
 /** An image as Pi's prompt command and user messages carry it. */
 export type PiImage = { type: "image"; data: string; mimeType: string };
 
+export function claudeUserMessage(message?: string, images: Omit<PiImage, "type">[] = []) {
+  const content = images.length
+    ? [
+        ...(message ? [{ type: "text", text: message }] : []),
+        ...images.map(({ data, mimeType }) => ({
+          type: "image",
+          source: { type: "base64", media_type: mimeType, data },
+        })),
+      ]
+    : message;
+  return { type: "user", message: { role: "user", content } };
+}
+
 const update = (event: object): PiRecord => ({
   type: "message_update",
   assistantMessageEvent: event,
@@ -63,15 +76,8 @@ export function claudeChat(effort?: string) {
       if (record.type === "prompt") {
         aborted = false;
         question = undefined;
-        const images = (record.images ?? []).map(({ data, mimeType }) => ({
-          type: "image",
-          source: { type: "base64", media_type: mimeType, data },
-        }));
-        const content = images.length
-          ? [...(record.message ? [{ type: "text", text: record.message }] : []), ...images]
-          : record.message;
         return {
-          write: [{ type: "user", message: { role: "user", content } }],
+          write: [claudeUserMessage(record.message, record.images)],
           emit: [{ type: "agent_start" }],
         };
       }

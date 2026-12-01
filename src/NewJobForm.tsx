@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { XIcon } from "lucide-react";
+import { useEffect, useState, type ClipboardEvent } from "react";
 import { api, type Act } from "@/api";
 import { TIERS, type Tier } from "@/backend/types.ts";
+import type { AgentImage } from "@/components/soleone/agent";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { repoName } from "@/format";
+import { readImage } from "@/lib/readImage";
 import { TierBadge } from "@/TierBadge";
 
 /** Queues one job of the user's own: a prompt for a tier, in a repo, without workwork. */
@@ -23,15 +26,38 @@ export function NewJobForm({ act, onQueued }: { act: Act; onQueued: () => void }
   const [tier, setTier] = useState<Tier>("builder");
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [images, setImages] = useState<AgentImage[]>([]);
+  const [reading, setReading] = useState(0);
+  const [pasteError, setPasteError] = useState<string>();
   const [machine, setMachine] = useState(false);
 
   useEffect(() => {
     void api.candidates().then((listing) => setRepos(listing.repos));
   }, []);
 
+  async function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
+    if (!files.length) return;
+    event.preventDefault();
+    setPasteError(undefined);
+    if (files.some((file) => !/^image\/(png|jpeg|gif|webp)$/.test(file.type))) {
+      setPasteError("Paste a PNG, JPEG, GIF, or WebP image.");
+      return;
+    }
+    setReading((count) => count + 1);
+    try {
+      const pasted = await Promise.all(files.map(readImage));
+      setImages((previous) => [...previous, ...pasted]);
+    } catch {
+      setPasteError("Could not read the pasted image.");
+    } finally {
+      setReading((count) => count - 1);
+    }
+  }
+
   const submit = () =>
     act(async () => {
-      await api.ownJob({ repo, tier, title, prompt, machine });
+      await api.ownJob({ repo, tier, title, prompt, machine, images });
       onQueued();
     });
 
@@ -99,11 +125,36 @@ export function NewJobForm({ act, onQueued }: { act: Act; onQueued: () => void }
             placeholder="What to do, where, how to check it, and what not to touch."
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
+            onPaste={paste}
           />
+          {images.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {images.map((image, index) => (
+                <div key={index} className="relative">
+                  <img
+                    src={`data:${image.mimeType};base64,${image.data}`}
+                    alt={`Attached image ${index + 1}`}
+                    className="size-14 rounded-md border object-cover"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="icon-xs"
+                    className="absolute -top-1.5 -right-1.5"
+                    aria-label={`Remove image ${index + 1}`}
+                    onClick={() =>
+                      setImages((previous) => previous.filter((each) => each !== image))
+                    }
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
           <FieldDescription>
-            Markdown. The agent gets it as written, in a fresh worktree of the repo's default
-            branch.
+            Markdown. Paste images here to attach them to the prompt.
           </FieldDescription>
+          {pasteError && <FieldDescription role="alert">{pasteError}</FieldDescription>}
         </Field>
         <Field orientation="horizontal">
           <Switch id="job-machine" checked={machine} onCheckedChange={setMachine} />
@@ -112,7 +163,7 @@ export function NewJobForm({ act, onQueued }: { act: Act; onQueued: () => void }
           </FieldLabel>
         </Field>
         <div className="flex justify-end">
-          <Button disabled={!repo || !prompt.trim()} onClick={submit}>
+          <Button disabled={!repo || !prompt.trim() || reading > 0} onClick={submit}>
             Queue it
           </Button>
         </div>

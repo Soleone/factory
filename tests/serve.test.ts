@@ -1,11 +1,11 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { promisify } from "node:util";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
-import { addJobs, readJobs, type Event } from "../src/backend/jobs.ts";
+import { addJobs, promptImagesDir, readJobs, removeJob, type Event } from "../src/backend/jobs.ts";
 import { agentModels } from "../src/backend/models.ts";
 import { readSettings, writeSettings } from "../src/backend/state.ts";
 import {
@@ -209,6 +209,70 @@ describe("the factory", () => {
       server.close();
     }
   });
+
+  test.each(["pi", "claude"] as const)(
+    "add.prompt-images: serve keeps pasted images and passes them to %s with the prompt",
+    async (agent) => {
+      const base = setup([]);
+      const server = serve(base.state, 0, "127.0.0.1", () => ({}));
+      await once(server, "listening");
+      const { port } = server.address() as AddressInfo;
+      const png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jv1sAAAAASUVORK5CYII=";
+      const prompt = "Match this screenshot.";
+      const post = (mimeType: string) =>
+        fetch(`http://127.0.0.1:${port}/api/jobs/own`, {
+          method: "POST",
+          body: JSON.stringify({
+            repo: base.repo,
+            tier: "builder",
+            prompt,
+            images: [{ data: png, mimeType }],
+          }),
+        });
+      try {
+        expect((await post("image/svg+xml")).status).toBe(400);
+        const response = await post("image/png");
+        expect(response.status).toBe(200);
+        const [job] = readJobs(base.state);
+        const dir = promptImagesDir(base.state, job.id);
+        const file = join(dir, "image-1.png");
+        expect(job.prompt).toBe(prompt);
+        expect(readFileSync(file, "base64")).toBe(png);
+
+        const args = join(base.state, "args");
+        const input = join(base.state, "input");
+        agents({
+          [agent]: `printf '%s\\n' "$@" > '${args}'; printf '%s' "$prompt" > '${input}'; ${RESULT}`,
+        });
+        await work(
+          options(base, { claude: Number(agent === "claude"), pi: Number(agent === "pi") }),
+        );
+        const argv = readFileSync(args, "utf8").trim().split("\n");
+        const stdin = readFileSync(input, "utf8");
+        if (agent === "pi") {
+          expect(argv).toContain(`@${file}`);
+          expect(stdin).toContain(prompt);
+        } else {
+          expect(argv.slice(-2)).toEqual(["--input-format", "stream-json"]);
+          expect(JSON.parse(stdin)).toMatchObject({
+            type: "user",
+            message: {
+              role: "user",
+              content: [
+                { type: "text", text: expect.stringContaining(prompt) },
+                { type: "image", source: { type: "base64", media_type: "image/png", data: png } },
+              ],
+            },
+          });
+        }
+        await removeJob(base.state, job.id);
+        expect(existsSync(dir)).toBe(false);
+      } finally {
+        server.close();
+      }
+    },
+  );
 
   test("candidates.refresh-scope: serve asks workwork about one project or one blueprint alone, and hides what the user dismisses", async () => {
     const state = mkdtempSync(join(scratch, "state-"));

@@ -1,6 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join } from "node:path";
+import type { PiImage } from "./claude.ts";
 import { workworkBranch } from "./review.ts";
 import { ATTENTION, livePath, output } from "./state.ts";
 import {
@@ -58,6 +66,7 @@ export type NewJob = Pick<Job, "id" | "item" | "source"> &
       | "preset"
       | "tier"
       | "prompt"
+      | "promptImages"
       | "after"
       | "parent"
       | "gates"
@@ -433,6 +442,15 @@ export function addJob(state: string, job: NewJob, at = new Date().toISOString()
   return fresh(job, at);
 }
 
+export const promptImagesDir = (state: string, id: string) => join(state, "prompt-images", id);
+
+const IMAGE_EXTENSIONS = new Map([
+  ["image/png", "png"],
+  ["image/jpeg", "jpg"],
+  ["image/gif", "gif"],
+  ["image/webp", "webp"],
+]);
+
 /** A job of the user's own, from a prompt for a tier, without workwork. */
 export function addOwnJob(
   state: string,
@@ -443,14 +461,28 @@ export function addOwnJob(
     title?: string;
     after?: string[];
     machine?: boolean;
+    images?: Omit<PiImage, "type">[];
   },
 ): Job {
   if (!TIERS.includes(own.tier)) throw new Error(`a tier is ${TIERS.join(", ")}, not ${own.tier}`);
   const first = own.prompt.split("\n").find((line) => line.trim());
   if (!first) throw new Error("the prompt is empty");
   const title = own.title?.trim() || first.replace(/^#+\s*/, "").slice(0, 100);
+  const id = newId();
+  const images = (own.images ?? []).map(({ data, mimeType }, index) => {
+    const extension = IMAGE_EXTENSIONS.get(mimeType);
+    if (!extension) throw new Error(`can't attach a ${mimeType} image`);
+    const bytes = Buffer.from(data, "base64");
+    if (!bytes.length || bytes.toString("base64") !== data) throw new Error("invalid image data");
+    return { file: `image-${index + 1}.${extension}`, mimeType, bytes };
+  });
+  if (images.length) {
+    const dir = promptImagesDir(state, id);
+    mkdirSync(dir, { recursive: true });
+    for (const { file, bytes } of images) writeFileSync(join(dir, file), bytes);
+  }
   return addJob(state, {
-    id: newId(),
+    id,
     item: {
       repo: own.repo,
       label: basename(own.repo),
@@ -462,6 +494,9 @@ export function addOwnJob(
     source: "pick",
     tier: own.tier,
     prompt: own.prompt,
+    promptImages: images.length
+      ? images.map(({ file, mimeType }) => ({ file, mimeType }))
+      : undefined,
     after: own.after,
     machine: own.machine,
   });
@@ -632,6 +667,7 @@ export async function removeJob(state: string, id: string): Promise<void> {
   const job = find(state, id, "queued", "blocked", "done", "failed");
   append(state, { at: new Date().toISOString(), type: "remove", id });
   if (job.image) rmSync(join(state, "images", id), { recursive: true, force: true });
+  if (job.promptImages) rmSync(promptImagesDir(state, id), { recursive: true, force: true });
   const kept = job.attempts.flatMap((attempt) => attempt.branch ?? []);
   if (kept.length === 0) return;
   const branches = await output(
