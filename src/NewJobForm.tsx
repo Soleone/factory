@@ -16,10 +16,27 @@ import { Textarea } from "@/components/ui/textarea";
 import { repoName } from "@/format";
 import { TierBadge } from "@/TierBadge";
 
+export function jobRepo(
+  repos: readonly string[],
+  defaultRepo: string | null,
+  chosenRepo?: string,
+): string {
+  return chosenRepo ?? (defaultRepo !== null && repos.includes(defaultRepo) ? defaultRepo : "");
+}
+
 /** Queues one job of the user's own: a prompt for a tier, in a repo, without workwork. */
-export function NewJobForm({ act, onQueued }: { act: Act; onQueued: () => void }) {
+export function NewJobForm({
+  act,
+  defaultRepo,
+  onQueued,
+}: {
+  act: Act;
+  defaultRepo: string | null;
+  onQueued: () => void;
+}) {
   const [repos, setRepos] = useState<string[]>([]);
-  const [repo, setRepo] = useState("");
+  const [chosenRepo, setChosenRepo] = useState<string>();
+  const repo = jobRepo(repos, defaultRepo, chosenRepo);
   const [tier, setTier] = useState<Tier>("builder");
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -47,7 +64,7 @@ export function NewJobForm({ act, onQueued }: { act: Act; onQueued: () => void }
             <Select
               items={repos.map((path) => ({ value: path, label: repoName(path) }))}
               value={repo}
-              onValueChange={(value) => setRepo(value ?? "")}
+              onValueChange={(value) => setChosenRepo(value ?? "")}
             >
               <SelectTrigger aria-label="Repo">
                 <SelectValue placeholder="Pick a repo" />
