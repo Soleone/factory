@@ -58,26 +58,29 @@ function demoGoal(at: string, run: string): Job[] {
     attention: "decide",
     title,
   });
-  const attempt = (
-    outcome: "done" | "failed",
+  const earlier = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
+  const completedAttempt = (
     preset: string,
     peak: number,
     compactions: number,
-  ) => ({
-    run,
-    agent: preset.startsWith("opus") ? "claude" : "pi",
-    model: preset.startsWith("opus") ? "opus" : "openai/gpt-6.2-sol",
-    preset,
-    start: new Date(Date.parse(at) - 40 * 60_000).toISOString(),
-    end: new Date(Date.parse(at) - 20 * 60_000).toISOString(),
-    outcome,
-    log: `runs/${run}/goal-1/agent.log`,
-    turns: 2,
-    followups: 1,
-    peak,
-    compactions,
-    tokens: { input: 40_000, cached: 900_000, output: 30_000 },
-  });
+  ): Job["attempts"][number] => {
+    const isOpus = preset.startsWith("opus");
+    return {
+      run,
+      agent: isOpus ? "claude" : "pi",
+      model: isOpus ? "opus" : "openai/gpt-6.2-sol",
+      preset,
+      start: earlier(40),
+      end: earlier(20),
+      outcome: "done",
+      log: `runs/${run}/goal-1/agent.log`,
+      turns: 2,
+      followups: 1,
+      peak,
+      compactions,
+      tokens: { input: 40_000, cached: 900_000, output: 30_000 },
+    };
+  };
   const node = (id: string, title: string, rest: Partial<Job>): Job => ({
     ...BLANK,
     id,
@@ -94,7 +97,6 @@ function demoGoal(at: string, run: string): Job[] {
     prompt: `Build ${title.toLowerCase()}.`,
     ...rest,
   });
-  const earlier = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
   // A milestone never runs: no tier, prompt, touches or gates.
   const milestone = (id: string, title: string, rest: Partial<Job>) =>
     node(id, title, { gates: [], touches: [], prompt: "", ...rest });
@@ -141,7 +143,7 @@ function demoGoal(at: string, run: string): Job[] {
       state: "done",
       touches: [],
       gates: [],
-      attempts: [attempt("done", "opus", 60_000, 0)],
+      attempts: [completedAttempt("opus", 60_000, 0)],
     }),
     milestone("core", "Milestone: core", { state: "done" }),
     milestone("formats", "Milestone: formats", { after: ["core"] }),
@@ -150,7 +152,7 @@ function demoGoal(at: string, run: string): Job[] {
       parent: "core",
       tier: "builder",
       state: "done",
-      attempts: [attempt("done", "sol", 150_000, 1)],
+      attempts: [completedAttempt("sol", 150_000, 1)],
       notes: [
         {
           at,
@@ -184,7 +186,7 @@ function demoGoal(at: string, run: string): Job[] {
       state: "done",
       checkpoint: true,
       unverified: ["checked in a browser"],
-      attempts: [attempt("done", "luna", 260_000, 3)],
+      attempts: [completedAttempt("luna", 260_000, 3)],
       notes: [{ at, attempt: 1, kind: "factory", text: "merged into goal/export" }],
     }),
     node("xlsx", "XLSX format", { parent: "formats", tier: "builder", needs: ["display"] }),
