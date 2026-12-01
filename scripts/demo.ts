@@ -528,7 +528,7 @@ function demoChat() {
     send(page, model);
     for (const message of messagesOf()) send(page, { type: "message_start", message });
   };
-  const show = (id: string | undefined) => {
+  const selectChat = (id: string | undefined) => {
     current = id;
     for (const page of pages) {
       send(page, { type: "reset" });
@@ -581,10 +581,9 @@ function demoChat() {
           ],
         },
       );
-      return show(current);
+      return selectChat(current);
     },
-    open: (id: string) => show(id),
-    fresh: () => show(undefined),
+    selectChat,
   };
 }
 
@@ -819,9 +818,9 @@ function dispatch(
     case "POST /api/chat":
       return chat.say(body as { message: string; images?: { data: string; mimeType: string }[] });
     case "POST /api/chat/new":
-      return chat.fresh();
+      return chat.selectChat(undefined);
     case "POST /api/chat/open":
-      return chat.open((body as { id: string }).id);
+      return chat.selectChat((body as { id: string }).id);
     case "POST /api/chat/abort":
     case "POST /api/chat/answer":
       return null;
