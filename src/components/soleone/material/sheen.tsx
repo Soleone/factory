@@ -1,3 +1,5 @@
+"use client"
+
 import { motion, type MotionValue } from "motion/react"
 import type { CSSProperties } from "react"
 

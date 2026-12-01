@@ -10,7 +10,7 @@ Factory works coding jobs with headless agents overnight, from workwork candidat
 
 ## Spec
 
-[spec/README.md](spec/README.md) holds the principles every rule follows; read them first. Behavior is written as rules in tables with a stable slug, `area.behavior`. Tests start their title with the slug (`test("queue.picks-first: ...")`), so `rg queue.picks-first` finds the rule, the test and usually the code. When behavior changes, change its rule and the test that cites it together. The spec describes the target app; it doesn't authorize building all of it at once. Evidence, status and counts never go in the spec. `kit check` fails without rules, on a duplicate or unknown slug, and when there are tests but none cite a rule, so a new behavior's rule goes in with its first test.
+[spec/README.md](spec/README.md) holds the principles every rule follows; read them first. Behavior is written as rules in tables with a stable slug, `area.behavior`. Tests start their title with the slug (`test("queue.picks-first: ...")`), so `rg queue.picks-first` finds the rule, the test and usually the code. When behavior changes, change its rule and the test that cites it together. The spec describes the target app; it doesn't authorize building all of it at once. Evidence, status and counts never go in the spec. A new behavior's rule goes in with its first test.
 
 ## Principles
 
@@ -22,7 +22,7 @@ Factory works coding jobs with headless agents overnight, from workwork candidat
 
 - shadcn on Base UI (`base-nova`). App code uses the components in `src/components/ui`; direct `@base-ui/react` imports are lint errors.
 - Enabled native buttons and `[role="button"]` controls use the pointer cursor, set in global CSS rather than by editing vendored components.
-- `src/components/ui` and `src/components/soleone` are vendored and stay byte-for-byte upstream so they can be updated with `pnpm dlx shadcn add <item> --overwrite`. Don't edit them. `kit check` fails when they drift.
+- `src/components/ui` and `src/components/soleone` are vendored and match the reviewed upstream baseline, with only the exact exceptions documented in [docs/vendor.md](docs/vendor.md). Don't edit them in app jobs.
 - Style through tokens and component props, never raw colors, arbitrary values or className overrides on primitives. The lint rules in `vite.config.ts` enforce this.
 - Need a look the stock variants don't have? Wrap the primitive in `src/components/variants/` (e.g. `ToolbarButton` around `Button`) and use the wrapper. A plain class map plus `cn()` covers one state or one small set of kinds; reach for `cva` when a wrapper has several variant axes or compound variants, or exports its classes for use without the component. That folder is the only place allowed to restyle primitives or import `class-variance-authority`.
 - The page always keeps the scrollbar's room (`scrollbar-gutter: stable` on `html`, in global CSS), so switching between a view that scrolls and one that doesn't never shifts the header or content sideways.
@@ -33,4 +33,4 @@ Factory works coding jobs with headless agents overnight, from workwork candidat
 
 ## Before you finish
 
-Run `vp check`, `vp test run` and `kit check` and fix every error. `kit check` includes knip: an unused file, export or dependency is a finding. Delete it rather than ignore it.
+Run `pnpm check` and `pnpm test` and fix every error. `pnpm check` runs `vp check` and Factory's pinned replacement for `kit check` (vendored bytes and knip). An unused file, export or dependency is a finding; delete it rather than ignore it. Do not use the live registry as a job gate. See [docs/vendor.md](docs/vendor.md) for deliberate upstream reviews.
