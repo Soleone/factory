@@ -1,5 +1,10 @@
 import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  BlueprintParametersEditor,
+  compileParameter,
+  parameterDrafts,
+} from "@/BlueprintParametersEditor";
 import { confirm } from "@/Confirm";
 import { api, type Act } from "@/api";
 import type { Blueprint } from "@/backend/types.ts";
@@ -12,7 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AnchoredDialogContent } from "@/components/variants/dialog";
+import { TabbedDialogContent } from "@/components/variants/dialog";
+import { QueueParametersDialog } from "@/QueueParametersDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -67,6 +73,7 @@ export function BlueprintsView({ act }: { act: Act }) {
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [repos, setRepos] = useState<string[]>([]);
   const [editing, setEditing] = useState<Blueprint>();
+  const [running, setRunning] = useState<{ blueprint: Blueprint; repo: string }>();
   const [saves, setSaves] = useState(0);
 
   useEffect(() => {
@@ -107,7 +114,10 @@ export function BlueprintsView({ act }: { act: Act }) {
           {repos.map((repo) => (
             <DropdownMenuItem
               key={repo}
-              onClick={() => act(() => api.runBlueprint(blueprint.name, repo))}
+              onClick={() => {
+                if (blueprint.parameters?.length) setRunning({ blueprint, repo });
+                else void act(() => api.runBlueprint(blueprint.name, repo));
+              }}
             >
               {repoName(repo)}
             </DropdownMenuItem>
@@ -163,6 +173,15 @@ export function BlueprintsView({ act }: { act: Act }) {
       <Section title="Built in">
         <RowGroup>{blueprints.filter((blueprint) => !blueprint.custom).map(row)}</RowGroup>
       </Section>
+      {running && (
+        <QueueParametersDialog
+          blueprints={[running.blueprint]}
+          description={`${running.blueprint.description || running.blueprint.name} in ${repoName(running.repo)}`}
+          act={act}
+          onClose={() => setRunning(undefined)}
+          onQueue={(values) => api.runBlueprint(running.blueprint.name, running.repo, values)}
+        />
+      )}
       {editing && (
         <BlueprintDialog
           blueprint={editing}
@@ -189,8 +208,10 @@ function BlueprintDialog({
   /** Rejects with what went wrong, which the dialog shows while keeping the draft. */
   onSave: (blueprint: Omit<Blueprint, "custom">) => Promise<void>;
 }) {
-  const { custom, ...fields } = blueprint;
+  const { custom, parameters, ...fields } = blueprint;
   const [draft, setDraft] = useState(fields);
+  const [initialParameters] = useState(() => parameterDrafts(parameters));
+  const [parameterDraft, setParameterDraft] = useState(initialParameters);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   /** The name was typed by hand, so the title no longer fills it in. */
@@ -202,7 +223,7 @@ function BlueprintDialog({
   const save = async () => {
     // Save stays clickable so a blank field gets named instead of the button just not reacting.
     const missing = [
-      !draft.name && "Title",
+      (!draft.name || !draft.description.trim()) && "Title",
       !draft.prompt.trim() && "Prompt",
       !draft.done.trim() && "Done when",
     ].filter(Boolean);
@@ -211,14 +232,17 @@ function BlueprintDialog({
     setSaving(true);
     setError(undefined);
     try {
-      await onSave(draft);
+      await onSave({ ...draft, parameters: parameterDraft.map(compileParameter) });
     } catch (failure) {
       setError((failure as Error).message);
       setSaving(false);
     }
   };
   const close = async () => {
-    const unsaved = JSON.stringify(draft) !== JSON.stringify(fields);
+    const unsaved =
+      JSON.stringify(draft) !== JSON.stringify(fields) ||
+      JSON.stringify(parameterDraft.map(compileParameter)) !==
+        JSON.stringify(initialParameters.map(compileParameter));
     if (
       !unsaved ||
       (await confirm({
@@ -236,137 +260,162 @@ function BlueprintDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !saving && void close()}>
-      <AnchoredDialogContent className="sm:max-w-2xl">
+      <TabbedDialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{creating ? "New blueprint" : blueprint.name}</DialogTitle>
           <DialogDescription>
-            {custom
-              ? "Saved in your workwork folder, so every repo can use it."
-              : "Built into workwork. A blueprint of yours with the same name replaces it."}
+            {custom ? (
+              <>
+                Reusable across your repos.{" "}
+                <a
+                  href="#blueprint-parameters"
+                  className="whitespace-nowrap"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    document.getElementById("blueprint-parameters")?.focus();
+                  }}
+                >
+                  Jump to parameters
+                </a>
+              </>
+            ) : (
+              "Built into workwork. A blueprint of yours with the same name replaces it."
+            )}
           </DialogDescription>
         </DialogHeader>
-        <fieldset disabled={!custom} className="contents">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="blueprint-title">Title</FieldLabel>
-              {/* workwork calls it the description: what lists and tooltips show, never the agent. */}
-              <Input
-                id="blueprint-title"
-                placeholder="Tidy up naming"
-                value={draft.description}
-                onChange={(event) =>
-                  set({
-                    description: event.target.value,
-                    ...(creating && !ownId && { name: slug(event.target.value) }),
-                  })
-                }
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field data-invalid={badName}>
-                <FieldLabel htmlFor="blueprint-name">Name</FieldLabel>
+        <div className="-m-1 min-h-0 overflow-y-auto p-1 [scrollbar-gutter:stable]">
+          <fieldset disabled={!custom || saving} className="flex flex-col gap-6">
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="blueprint-title">Title</FieldLabel>
+                {/* workwork calls it the description: what lists and tooltips show, never the agent. */}
                 <Input
-                  id="blueprint-name"
-                  placeholder="tidy-up-naming"
-                  disabled={!creating}
-                  aria-invalid={badName}
-                  value={draft.name}
-                  onChange={(event) => {
-                    // Cleared, it follows the title again.
-                    setOwnId(event.target.value !== "");
-                    set({ name: event.target.value });
-                  }}
+                  id="blueprint-title"
+                  placeholder="Tidy up naming"
+                  value={draft.description}
+                  onChange={(event) =>
+                    set({
+                      description: event.target.value,
+                      ...(creating && !ownId && { name: slug(event.target.value) }),
+                    })
+                  }
                 />
-                {creating && (
-                  <FieldDescription>
-                    Made from the title. Lowercase letters, digits and dashes.
-                  </FieldDescription>
-                )}
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field data-invalid={badName}>
+                  <FieldLabel htmlFor="blueprint-name">Name</FieldLabel>
+                  <Input
+                    id="blueprint-name"
+                    placeholder="tidy-up-naming"
+                    disabled={!creating}
+                    aria-invalid={badName}
+                    value={draft.name}
+                    onChange={(event) => {
+                      // Cleared, it follows the title again.
+                      setOwnId(event.target.value !== "");
+                      set({ name: event.target.value });
+                    }}
+                  />
+                  {creating && (
+                    <FieldDescription>
+                      Made from the title. Lowercase letters, digits and dashes.
+                    </FieldDescription>
+                  )}
+                </Field>
+                <Field>
+                  <FieldLabel>Attention</FieldLabel>
+                  <ToggleGroup
+                    variant="outline"
+                    disabled={!custom}
+                    value={[draft.attention]}
+                    onValueChange={([attention]) => attention && set({ attention })}
+                  >
+                    {["none", "skim", "decide"].map((value) => (
+                      <ToggleGroupItem key={value} value={value}>
+                        {value}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </Field>
+              </div>
+              <Field>
+                <FieldLabel>Covers</FieldLabel>
+                <Select
+                  items={finders}
+                  value={draft.finder}
+                  disabled={!custom}
+                  onValueChange={(finder) => finder && set({ finder })}
+                >
+                  <SelectTrigger aria-label="Covers">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {finders.map(({ value, label }) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
               <Field>
-                <FieldLabel>Attention</FieldLabel>
-                <ToggleGroup
-                  variant="outline"
-                  disabled={!custom}
-                  value={[draft.attention]}
-                  onValueChange={([attention]) => attention && set({ attention })}
-                >
-                  {["none", "skim", "decide"].map((value) => (
-                    <ToggleGroupItem key={value} value={value}>
-                      {value}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+                <FieldLabel htmlFor="blueprint-prompt">Prompt</FieldLabel>
+                <Textarea
+                  id="blueprint-prompt"
+                  className="min-h-48"
+                  placeholder="What to look for and what to change."
+                  value={draft.prompt}
+                  onChange={(event) => set({ prompt: event.target.value })}
+                />
+                <FieldDescription>
+                  Markdown. workwork wraps it with the repo, candidate, and checks. The agent gets
+                  the chosen parameter values alongside this prompt.
+                </FieldDescription>
               </Field>
-            </div>
-            <Field>
-              <FieldLabel>Covers</FieldLabel>
-              <Select
-                items={finders}
-                value={draft.finder}
-                disabled={!custom}
-                onValueChange={(finder) => finder && set({ finder })}
-              >
-                <SelectTrigger aria-label="Covers">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  {finders.map(({ value, label }) => (
-                    <SelectItem key={value} value={value}>
-                      {label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="blueprint-prompt">Prompt</FieldLabel>
-              <Textarea
-                id="blueprint-prompt"
-                className="min-h-48"
-                placeholder="What to look for and what to change."
-                value={draft.prompt}
-                onChange={(event) => set({ prompt: event.target.value })}
-              />
-              <FieldDescription>
-                Markdown. workwork wraps it with the repo, the candidate, its checks and how to
-                deliver.
-              </FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="blueprint-done">Done when</FieldLabel>
-              <Input
-                id="blueprint-done"
-                placeholder="checks pass; each change names what it fixed"
-                value={draft.done}
-                onChange={(event) => set({ done: event.target.value })}
-              />
-            </Field>
-            <Field orientation="horizontal">
-              <Checkbox
-                id="blueprint-on-request"
-                checked={draft.onRequest}
-                onCheckedChange={(onRequest) => set({ onRequest })}
-              />
-              <FieldLabel htmlFor="blueprint-on-request">
-                Only when run on a repo, not in every repo's candidates
-              </FieldLabel>
-            </Field>
-          </FieldGroup>
-        </fieldset>
+              <Field>
+                <FieldLabel htmlFor="blueprint-done">Done when</FieldLabel>
+                <Input
+                  id="blueprint-done"
+                  placeholder="checks pass; each change names what it fixed"
+                  value={draft.done}
+                  onChange={(event) => set({ done: event.target.value })}
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="blueprint-on-request"
+                  checked={draft.onRequest}
+                  onCheckedChange={(onRequest) => set({ onRequest })}
+                />
+                <FieldLabel htmlFor="blueprint-on-request">
+                  Only when run on a repo, not in every repo's candidates
+                </FieldLabel>
+              </Field>
+            </FieldGroup>
+            {custom && (
+              <BlueprintParametersEditor draft={parameterDraft} onChange={setParameterDraft} />
+            )}
+          </fieldset>
+        </div>
         {custom && (
-          <DialogFooter className="items-center">
+          <DialogFooter className="shrink-0 flex-wrap items-center max-sm:flex-row max-sm:justify-end">
             {error && (
-              <p role="alert" className="mr-auto text-sm whitespace-pre-line text-destructive">
+              <p
+                role="alert"
+                className="mr-auto basis-full text-sm whitespace-pre-line text-destructive"
+              >
                 {error}
               </p>
             )}
+            <Button variant="outline" disabled={saving} onClick={() => void close()}>
+              Cancel
+            </Button>
             <Button disabled={saving} onClick={() => void save()}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? "Saving…" : "Save Blueprint"}
             </Button>
           </DialogFooter>
         )}
-      </AnchoredDialogContent>
+      </TabbedDialogContent>
     </Dialog>
   );
 }

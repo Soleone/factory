@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type {
   Blueprint,
+  BlueprintValues,
   Candidates,
   CommitIdentity,
   Job,
@@ -47,8 +48,8 @@ export const api = {
     call("PUT", "/api/blueprints", blueprint),
   deleteBlueprint: (name: string) => call("POST", "/api/blueprints/delete", { name }),
   /** Queues every candidate the blueprint finds in the repo, on-request ones included. */
-  runBlueprint: (name: string, repo: string) =>
-    call<Job[]>("POST", "/api/blueprints/run", { name, repo }),
+  runBlueprint: (name: string, repo: string, values?: BlueprintValues) =>
+    call<Job[]>("POST", "/api/blueprints/run", { name, repo, values }),
   /** What an agent is told to do for the candidate. */
   prompt: (item: { repo: string; id: string }) =>
     call<string>("POST", "/api/candidates/prompt", { repo: item.repo, id: item.id }),
@@ -57,8 +58,8 @@ export const api = {
   repos: () => call<Awaited<ReturnType<typeof clonableRepos>>>("GET", "/api/repos"),
   clone: (name: string) => call("POST", "/api/repos/clone", { name }),
   /** Without a pin, the job goes to the first free worker, on its model and effort. */
-  queue: (items: { repo: string; id: string }[], pin?: Pin) =>
-    call("POST", "/api/jobs", { items, pin }),
+  queue: (items: { repo: string; id: string }[], pin?: Pin, values?: BlueprintValues) =>
+    call("POST", "/api/jobs", { items, pin, values }),
   /** A waiting job's new role or worker; an empty pin lets any free worker take it. */
   pin: (id: string, pin: Pin) => call("POST", `/api/jobs/${id}/pin`, pin),
   /** A job of your own: a prompt for a tier, without workwork. */

@@ -18,6 +18,7 @@ import {
   type Blueprint,
   type Candidates,
   type Item,
+  type ParameterValues,
   type Scan,
 } from "./types.ts";
 
@@ -28,6 +29,16 @@ import {
 const POOL = 3;
 
 const candidatesPath = (state: string) => join(state, "candidates.json");
+
+export async function candidatePrompt(workwork: string, item: Item, values?: ParameterValues) {
+  const prompt = await output(workwork, ["prompt", item.id], item.repo);
+  if (!values || !Object.keys(values).length) return prompt;
+  const section = `## Blueprint parameters\n\n\`\`\`json\n${JSON.stringify(values, null, 2)}\n\`\`\`\n`;
+  const standard = prompt.lastIndexOf("\n## Standard\n");
+  return standard === -1
+    ? `${prompt.trimEnd()}\n\n${section}`
+    : `${prompt.slice(0, standard).trimEnd()}\n\n${section}${prompt.slice(standard)}`;
+}
 
 export function readCandidates(state: string): Candidates | undefined {
   if (!existsSync(candidatesPath(state))) return undefined;

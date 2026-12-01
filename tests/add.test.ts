@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
+import { saveBlueprintParameters } from "../src/backend/blueprintParameters.ts";
 import { addJobs, readJobs } from "../src/backend/jobs.ts";
 import { scratch, item, sh, script } from "./harness.ts";
 
@@ -73,6 +74,30 @@ describe("the factory", () => {
       // From a folder inside the repo, and again: already queued, still without workwork.
       execFileSync("mkdir", [join(repo, "sub")]);
       expect((await add("a", "--repo", join(repo, "sub"))).stdout).toBe("already queued: repo a\n");
+      expect(calls()).toBe("");
+    });
+
+    test("add.blueprint-parameters: CLI uses defaults or overrides and does not enqueue invalid values", async () => {
+      const { repo, state, add, calls } = setupAdd(["a", "b"]);
+      saveBlueprintParameters(state, "fake", [
+        {
+          label: "Version bump",
+          kind: "single",
+          options: ["Patch", "Minor"],
+          defaults: ["Patch"],
+          required: true,
+        },
+      ]);
+      await expect(
+        add("a", "b", "--repo", repo, "--parameters", '{"Version bump":["Major"]}'),
+      ).rejects.toThrow("Version bump has an unknown choice");
+      expect(readJobs(state)).toEqual([]);
+      await add("a", "--repo", repo);
+      await add("b", "--repo", repo, "--parameters", '{"Version bump":["Minor"]}');
+      expect(readJobs(state).map((job) => job.parameterValues)).toEqual([
+        { "Version bump": ["Patch"] },
+        { "Version bump": ["Minor"] },
+      ]);
       expect(calls()).toBe("");
     });
 

@@ -14,41 +14,48 @@ One queue holds every job that hasn't finished. Workers take from its front.
 
 ## Adding work
 
-| Rule                      | When                                                                            | Then                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `add.candidates`          | `factory add <id>...` names candidates factory already lists                    | They queue without asking workwork, and without needing a Git identity                      |
-| `add.lookup`              | An id isn't in factory's list                                                   | Factory asks workwork for it and queues it                                                  |
-| `add.all-or-none`         | One of the ids can't be found, or workwork can't list the repo                  | None of them queue, and the error says what's missing and what to do                        |
-| `add.check-first`         | `factory add` has a pin or `--after` that is wrong                              | It fails on that before looking up any candidate                                            |
-| `add.own-job`             | You queue a prompt of your own (Add work → Job, or `factory add --prompt FILE`) | It queues for the role or preset you chose; its title is its first line unless you gave one |
-| `add.prompt-images`       | You paste images into the prompt on Add work → Job                              | You can preview and remove them; the agent gets the remaining images with the prompt        |
-| `add.batch`               | You select candidates, or a whole blueprint, on Add work → Candidates           | They queue together, one job each                                                           |
-| `add.after`               | A job is added `--after` another                                                | It waits until that job is done                                                             |
-| `add.same-blueprint-once` | The same candidate is queued while a job for it is still unfinished             | It queues once                                                                              |
+| Rule                       | When                                                                            | Then                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `add.candidates`           | `factory add <id>...` names candidates factory already lists                    | They queue without asking workwork, and without needing a Git identity                                   |
+| `add.lookup`               | An id isn't in factory's list                                                   | Factory asks workwork for it and queues it                                                               |
+| `add.all-or-none`          | One of the ids can't be found, or workwork can't list the repo                  | None of them queue, and the error says what's missing and what to do                                     |
+| `add.check-first`          | `factory add` has a pin or `--after` that is wrong                              | It fails on that before looking up any candidate                                                         |
+| `add.own-job`              | You queue a prompt of your own (Add work → Job, or `factory add --prompt FILE`) | It queues for the role or preset you chose; its title is its first line unless you gave one              |
+| `add.prompt-images`        | You paste images into the prompt on Add work → Job                              | You can preview and remove them; the agent gets the remaining images with the prompt                     |
+| `add.batch`                | You select candidates, or a whole blueprint, on Add work → Candidates           | They queue together, one job each                                                                        |
+| `add.after`                | A job is added `--after` another                                                | It waits until that job is done                                                                          |
+| `add.same-blueprint-once`  | The same candidate is queued while a job for it is still unfinished             | It queues once                                                                                           |
+| `add.blueprint-parameters` | You queue candidates or run a blueprint with parameters                         | Queue uses defaults; Customize parameters opens a prefilled form. Jobs keep the values they queued with. |
+
+A batch uses one set of values per blueprint. If any required value is missing or invalid, nothing queues. The agent gets the saved values alongside the workwork prompt. On the CLI, `--parameters JSON` overrides fields for one blueprint; an empty list clears an optional field's default.
 
 ## Auto mode
 
 Auto mode only adds jobs. It never works them; the factory being on does.
 
-| Rule                | When                                                              | Then                                                                     |
-| ------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `auto.top-up`       | Auto is on and the factory is on                                  | It keeps up to 5 auto jobs per worker queued, from the cached candidates |
-| `auto.scope`        | You choose repos and blueprints for auto mode                     | It queues only those; choosing none means all                            |
-| `auto.never-again`  | A candidate already had a job                                     | Auto mode never queues it again                                          |
-| `auto.refresh`      | The cached candidates are older than 6 hours when auto needs more | It refreshes them from workwork first                                    |
-| `auto.old-settings` | Jobs and settings saved before blueprints are read                | They still load, with auto mode's choice as none                         |
+| Rule                      | When                                                              | Then                                                                                           |
+| ------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `auto.top-up`             | Auto is on and the factory is on                                  | It keeps up to 5 auto jobs per worker queued, from the cached candidates                       |
+| `auto.scope`              | You choose repos and blueprints for auto mode                     | It queues only those; choosing none means all                                                  |
+| `auto.never-again`        | A candidate already had a job                                     | Auto mode never queues it again                                                                |
+| `auto.refresh`            | The cached candidates are older than 6 hours when auto needs more | It refreshes them from workwork first                                                          |
+| `auto.old-settings`       | Jobs and settings saved before blueprints are read                | They still load, with auto mode's choice as none                                               |
+| `auto.parameter-defaults` | Auto mode considers a candidate with blueprint parameters         | It queues with defaults if every required parameter has one; otherwise it skips the candidate. |
 
 ## Candidates
 
-| Rule                         | When                                                            | Then                                                                                                |
-| ---------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `candidates.refresh-scope`   | You refresh candidates with one project or one blueprint picked | Only that project or blueprint is asked of workwork, not every repo                                 |
-| `candidates.sweep`           | You refresh every repo                                          | Factory asks workwork about every repo of yours under `$SRC`, and only those                        |
-| `candidates.dismiss`         | You dismiss a candidate                                         | It stays hidden on later refreshes                                                                  |
-| `candidates.cloned`          | A repo was just cloned and workwork finds nothing in it         | It still shows in the repo list                                                                     |
-| `candidates.details`         | You open a candidate, or the job it became                      | The same description and blueprint details show, whether it is a candidate, queued, running or done |
-| `candidates.own-blueprints`  | You saved blueprints of your own                                | They list in their own section next to workwork's and can be applied to any repo, again and again   |
-| `candidates.blueprint-draft` | You close a blueprint form with unsaved changes                 | Factory asks before discarding them                                                                 |
+| Rule                              | When                                                            | Then                                                                                                    |
+| --------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `candidates.refresh-scope`        | You refresh candidates with one project or one blueprint picked | Only that project or blueprint is asked of workwork, not every repo                                     |
+| `candidates.sweep`                | You refresh every repo                                          | Factory asks workwork about every repo of yours under `$SRC`, and only those                            |
+| `candidates.dismiss`              | You dismiss a candidate                                         | It stays hidden on later refreshes                                                                      |
+| `candidates.cloned`               | A repo was just cloned and workwork finds nothing in it         | It still shows in the repo list                                                                         |
+| `candidates.details`              | You open a candidate, or the job it became                      | The same description and blueprint details show, whether it is a candidate, queued, running or done     |
+| `candidates.own-blueprints`       | You saved blueprints of your own                                | They list in their own section next to workwork's and can be applied to any repo, again and again       |
+| `candidates.blueprint-draft`      | You close a blueprint form with unsaved changes                 | Factory asks before discarding them                                                                     |
+| `candidates.blueprint-parameters` | You save a custom blueprint with parameters                     | It keeps its single-select, multi-select, and text fields and their defaults; deleting it removes them. |
+
+Parameter labels are distinct, defaults must match the field, and each field can be required or optional.
 
 > Why: a blueprint form once closed on an outside click and lost everything typed into it.
 

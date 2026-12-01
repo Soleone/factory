@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
+import { saveBlueprintParameters } from "../src/backend/blueprintParameters.ts";
 import { addJobs, addNote, answer, removeJob, retryJob } from "../src/backend/jobs.ts";
 import { readSettings, writeSettings } from "../src/backend/state.ts";
 import {
@@ -47,6 +48,37 @@ describe("the factory", () => {
       /^do b\n\n---\n/,
     );
     expect(sh(base.repo, "git", "worktree", "list").trim().split("\n")).toHaveLength(2);
+  });
+
+  test("auto.parameter-defaults: runs with saved defaults and skips candidates missing required defaults", async () => {
+    const base = setup(["needs-input", "ready"]);
+    agents({ claude: OK });
+    const [needsInput, ready] = base.items;
+    const field = {
+      label: "Version bump",
+      kind: "single" as const,
+      options: ["Patch", "Minor"],
+      required: true,
+    };
+    saveBlueprintParameters(base.state, "manual", [{ ...field, defaults: [] }]);
+    saveBlueprintParameters(base.state, ready.blueprint, [{ ...field, defaults: ["Patch"] }]);
+    writeFileSync(
+      join(base.state, "candidates.json"),
+      JSON.stringify({
+        at: new Date().toISOString(),
+        items: [{ ...needsInput, blueprint: "manual" }, ready],
+      }),
+    );
+    writeSettings(base.state, {
+      ...readSettings(base.state),
+      auto: { on: true, attention: ["skim"], blueprints: [], repos: [] },
+    });
+    const jobs = await work(options(base), (jobs) => jobs.some((job) => job.state === "done"));
+    expect(jobs.map((job) => job.item.id)).toEqual(["ready"]);
+    expect(jobs[0].parameterValues).toEqual({ "Version bump": ["Patch"] });
+    expect(readFileSync(join(dirname(jobs[0].attempts[0].log), "prompt.md"), "utf8")).toMatch(
+      /do ready[^]*Blueprint parameters[^]*"Patch"/,
+    );
   });
 
   test("worktree.same-label: repos with the same label run in their own worktrees", async () => {

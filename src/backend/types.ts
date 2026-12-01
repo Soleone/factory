@@ -165,7 +165,21 @@ export const scannedAt = (
  */
 export type Scan = { repo?: string; blueprint?: string; done?: number; total?: number };
 
-/** A blueprint as `workwork blueprints --json` prints it. `custom` ones are the user's own. */
+export type BlueprintParameter = {
+  label: string;
+  kind: "single" | "multiple" | "text";
+  options: string[];
+  defaults: string[];
+  required: boolean;
+};
+
+export type ParameterValues = Record<string, string[]>;
+export type BlueprintValues = Record<string, ParameterValues>;
+
+export const needsParameterInput = (parameters: readonly BlueprintParameter[]) =>
+  parameters.some(({ required, defaults }) => required && defaults.length === 0);
+
+/** Workwork owns the recipe; Factory adds optional queue-time parameters to custom blueprints. */
 export type Blueprint = {
   name: string;
   attention: string;
@@ -175,6 +189,7 @@ export type Blueprint = {
   onRequest: boolean;
   prompt: string;
   custom: boolean;
+  parameters?: BlueprintParameter[];
 };
 
 /** Tokens by kind over an attempt, as the runner's event stream reports them. */
@@ -293,6 +308,8 @@ export type Job = Tuning & {
   prompt?: string;
   /** Attachments for the first prompt of a coding session, kept outside the checkout. */
   promptImages?: { file: string; mimeType: string }[];
+  /** Values fixed at queue time, added to the workwork prompt. */
+  parameterValues?: ParameterValues;
   /** Jobs that have to be done before this one starts. */
   after: string[];
   parent?: string;

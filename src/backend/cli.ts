@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readBlueprintParameters, resolveBlueprintValues } from "./blueprintParameters.ts";
 import { readCandidates } from "./candidates.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -91,6 +92,8 @@ const HELP: Record<string, string> = {
                                one job of your own, without workwork
   pin: --tier communicator|builder|grunt, or --preset ID, or --agent NAME [--model M] [--effort E]
   --after JOB                  start once that job is done
+  --parameters JSON            override defaults for candidates of one blueprint, e.g.
+                               '{"Version bump":["Minor"]}'; [] clears an optional value
   --machine                    the jobs reach outside their worktree (installs, home config,
                                services, devices), so each runs while no other job does
 
@@ -204,6 +207,7 @@ async function main(): Promise<void> {
       project: { type: "string" },
       prompt: { type: "string" },
       blueprint: { type: "string" },
+      parameters: { type: "string" },
       tier: { type: "string" },
       preset: { type: "string" },
       title: { type: "string" },
@@ -350,6 +354,7 @@ async function add(
   values: {
     repo?: string;
     blueprint?: string;
+    parameters?: string;
     agent?: string;
     model?: string[];
     effort?: string[];
@@ -361,7 +366,13 @@ async function add(
     machine?: boolean;
   },
 ): Promise<void> {
-  if (values.prompt) return addOwn(values);
+  if (values.prompt) {
+    if (values.parameters !== undefined)
+      throw new Error("--parameters is for blueprint candidates");
+    return addOwn(values);
+  }
+  const overrides: unknown =
+    values.parameters === undefined ? undefined : JSON.parse(values.parameters);
   if (ids.length === 0 && !values.blueprint)
     throw new Error("factory add wants workwork ids, --blueprint NAME or --prompt FILE");
   // Checked first: nothing is queued unless every id and flag holds.
@@ -374,8 +385,17 @@ async function add(
   const items = values.blueprint
     ? await blueprintItems(values.blueprint, uniqueIds, repo)
     : await candidateItems(uniqueIds, repo);
+  const names = new Set(items.map(({ blueprint }) => blueprint));
+  if (overrides !== undefined && names.size !== 1)
+    throw new Error("--parameters requires candidates from one blueprint");
+  const parameters = resolveBlueprintValues(
+    items,
+    readBlueprintParameters(STATE),
+    overrides === undefined ? undefined : { [items[0].blueprint]: overrides },
+  );
   const added = addJobs(STATE, items, "pick", {
     ...pin,
+    parameters,
     after: values.after,
     machine: values.machine,
   });

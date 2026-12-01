@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { candidatePrompt } from "./candidates.ts";
 import { addJob, newId, readJobs, record, type Change, type NewJob } from "./jobs.ts";
 import { checkout, originHead, requireIdentity, worktreeEnv, worktreeGit } from "./git.ts";
 import { createPr } from "./review.ts";
@@ -451,7 +452,7 @@ export async function prepare(
   if (!goalJob?.goal) {
     const head = await originHead(job.item.repo);
     await checkout(worktree, job.item.repo, `origin/${head}`, env);
-    return job.prompt ?? (await output(workwork, ["prompt", job.item.id], job.item.repo));
+    return job.prompt ?? candidatePrompt(workwork, job.item, job.parameterValues);
   }
   const goal = goalJob.goal;
   const branch = branchFor(job, jobs, goal);

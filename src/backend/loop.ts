@@ -1,3 +1,4 @@
+import { readBlueprintParameters, resolveBlueprintValues } from "./blueprintParameters.ts";
 import { readCandidates, refreshCandidates } from "./candidates.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -45,6 +46,7 @@ import { claudeStartupRejected, noFacts, readStream, type Facts } from "./stream
 import { fiveHour } from "./usage.ts";
 import { watch } from "./triggers.ts";
 import {
+  needsParameterInput,
   presetWorkers,
   presetId,
   TIERS,
@@ -298,11 +300,14 @@ export async function run(options: RunOptions): Promise<string> {
       await refreshCandidates(state, options.workwork);
     const candidates = readCandidates(state);
     if (!candidates) return;
-    const added = addJobs(
-      state,
-      autoPicks(candidates.items, readJobs(state), auto, wanted()),
-      "auto",
+    const definitions = readBlueprintParameters(state);
+    const eligible = candidates.items.filter(
+      (item) => !needsParameterInput(definitions.get(item.blueprint) ?? []),
     );
+    const picks = autoPicks(eligible, readJobs(state), auto, wanted());
+    const added = addJobs(state, picks, "auto", {
+      parameters: resolveBlueprintValues(picks, definitions),
+    });
     if (added.length) log(`auto mode queued ${added.length}`);
   }
 

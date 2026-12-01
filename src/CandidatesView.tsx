@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type Act } from "@/api";
 import { ChevronDownIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import {
+  needsParameterInput,
   scannedAt,
   type Blueprint,
+  type BlueprintValues,
   type Candidates,
   type Item,
   type Job,
@@ -17,6 +19,9 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -34,6 +39,7 @@ import { ProjectsFilter } from "@/ProjectsFilter";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ago, itemTitle, repoName } from "@/format";
 import { PinMenuItems } from "@/PinMenu";
+import { QueueParametersDialog } from "@/QueueParametersDialog";
 import { Row, Section } from "@/Row";
 import { NeutralCheckbox } from "@/components/variants/checkbox";
 import { RowGroup } from "@/components/variants/item";
@@ -156,7 +162,11 @@ export function CandidatesView({
       return next;
     });
   };
-  const queue = (wanted: Item[], pin?: Pin) => act(() => api.queue(wanted, pin));
+  const queueBlueprints = (wanted: Item[]) =>
+    [...new Set(wanted.map(({ blueprint }) => blueprint))].flatMap((name) => {
+      const definition = described.get(name);
+      return definition?.parameters?.length ? [definition] : [];
+    });
   const decide = async (verdict: "reject" | "defer") => {
     if (
       verdict === "reject" &&
@@ -228,10 +238,10 @@ export function CandidatesView({
       key={key(item)}
       item={item}
       latestJob={jobs.get(key(item))}
-      blueprint={described.get(item.blueprint)?.description}
+      blueprint={described.get(item.blueprint)}
       checked={selected.has(key(item))}
       onCheckedChange={(checked) => select([item], checked)}
-      onQueue={(pin) => queue([item], pin)}
+      onQueue={(pin, values) => api.queue([item], pin, values)}
       snapshot={snapshot}
       act={act}
     />
@@ -297,7 +307,7 @@ export function CandidatesView({
         aria-label="Batch actions"
         className="flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2"
       >
-        <span className="text-sm font-medium tabular-nums">
+        <span className="min-w-44 text-sm font-medium tabular-nums">
           {selection.length ? `${selection.length} selected` : "Select candidates to act on"}
         </span>
         <Button
@@ -343,8 +353,18 @@ export function CandidatesView({
             label={selection.length ? `Queue ${selection.length}` : "Queue"}
             disabled={!selection.length}
             settings={snapshot.settings}
-            onQueue={async (pin) => {
-              await queue(selection, pin);
+            act={act}
+            reserveConfigureWidth={blueprints.some(({ parameters }) =>
+              needsParameterInput(parameters ?? []),
+            )}
+            blueprints={queueBlueprints(selection)}
+            description={
+              selection.length === 1
+                ? itemTitle(selection[0])
+                : `Choose values for ${plural(selection.length, "candidate")}. Candidates from the same blueprint share these values.`
+            }
+            onQueue={async (pin, values) => {
+              await api.queue(selection, pin, values);
               setSelected(new Set());
             }}
           />
@@ -620,16 +640,25 @@ function CandidateRow({
 }: {
   item: Item;
   latestJob?: Job;
-  blueprint?: string;
+  blueprint?: Blueprint;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  onQueue: (pin?: Pin) => void;
+  onQueue: (pin?: Pin, values?: BlueprintValues) => Promise<unknown>;
   snapshot: Snapshot;
   act: Act;
 }) {
   const latestState = taskState(latestJob, snapshot.prs);
   const activeJob = UNDER_WAY.includes(latestState) ? latestJob : undefined;
-  const queueButton = <QueueButton label="Queue" settings={snapshot.settings} onQueue={onQueue} />;
+  const queueButton = (
+    <QueueButton
+      label="Queue"
+      settings={snapshot.settings}
+      act={act}
+      blueprints={blueprint?.parameters?.length ? [blueprint] : []}
+      description={itemTitle(item)}
+      onQueue={onQueue}
+    />
+  );
   return (
     <Row
       leading={
@@ -647,7 +676,7 @@ function CandidateRow({
         <TaskDetails
           item={item}
           job={activeJob}
-          blueprint={blueprint}
+          blueprint={blueprint?.description}
           snapshot={snapshot}
           act={act}
           actions={!activeJob && queueButton}
@@ -677,42 +706,87 @@ function QueueButton({
   label,
   disabled,
   settings,
+  act,
+  reserveConfigureWidth,
+  blueprints,
+  description,
   onQueue,
 }: {
   label: string;
   disabled?: boolean;
   settings: Settings;
-  onQueue: (pin?: Pin) => void;
+  act: Act;
+  reserveConfigureWidth?: boolean;
+  blueprints: Blueprint[];
+  description: string;
+  onQueue: (pin?: Pin, values?: BlueprintValues) => Promise<unknown>;
 }) {
+  const [configuring, setConfiguring] = useState<{ pin?: Pin; blueprints: Blueprint[] }>();
+  const required = blueprints.some(({ parameters }) => needsParameterInput(parameters ?? []));
+  const queue = (pin?: Pin) => {
+    if (required) setConfiguring({ pin, blueprints });
+    else void act(() => onQueue(pin));
+  };
   return (
-    <ButtonGroup>
-      <Button variant="outline" size="sm" disabled={disabled} onClick={() => onQueue()}>
-        {label}
-      </Button>
-      <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    disabled={disabled}
-                    aria-label={`${label} with`}
-                  />
-                }
-              />
-            }
-          >
-            <ChevronDownIcon />
-          </TooltipTrigger>
-          <TooltipContent>{label} for a role or a specific worker</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="end" className="w-auto">
-          <PinMenuItems settings={settings} onPin={onQueue} />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </ButtonGroup>
+    <>
+      <ButtonGroup>
+        <Button
+          variant="outline"
+          size="sm"
+          className={reserveConfigureWidth ? "min-w-32" : undefined}
+          disabled={disabled}
+          onClick={() => queue()}
+        >
+          {required ? "Configure & queue" : label}
+        </Button>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      disabled={disabled}
+                      aria-label={`${label} options`}
+                    />
+                  }
+                />
+              }
+            >
+              <ChevronDownIcon />
+            </TooltipTrigger>
+            <TooltipContent>
+              {blueprints.length
+                ? "Parameters, role or worker"
+                : `${label} for a role or a specific worker`}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="w-auto">
+            {blueprints.length > 0 && (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={() => setConfiguring({ blueprints })}>
+                    Customize parameters…
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <PinMenuItems settings={settings} onPin={queue} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
+      {configuring && (
+        <QueueParametersDialog
+          blueprints={configuring.blueprints}
+          description={description}
+          act={act}
+          onClose={() => setConfiguring(undefined)}
+          onQueue={(values) => onQueue(configuring.pin, values)}
+        />
+      )}
+    </>
   );
 }

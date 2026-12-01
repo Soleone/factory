@@ -345,6 +345,118 @@ esac`,
     }
   });
 
+  test("candidates.blueprint-parameters: saves parameters, validates the whole batch, and keeps job values after edits", async () => {
+    const { repo, state, items } = setup(["a", "b", "c"]);
+    const blueprint = {
+      name: "fake",
+      description: "Release a version",
+      attention: "skim",
+      finder: "scan",
+      done: "PR is ready",
+      onRequest: true,
+      prompt: "Prepare a release",
+    };
+    const parameters = [
+      {
+        label: "Version bump",
+        kind: "single",
+        options: ["Patch", "Minor", "Major"],
+        defaults: ["Patch"],
+        required: true,
+      },
+      {
+        label: "Checks",
+        kind: "multiple",
+        options: ["Smoke test", "Lint"],
+        defaults: ["Smoke test", "Lint"],
+        required: false,
+      },
+      { label: "Notes", kind: "text", options: [], defaults: ["Mention fixes"], required: false },
+    ];
+    const bin = mkdtempSync(join(scratch, "bin-"));
+    const recipe = join(bin, "saved-recipe");
+    script(bin, "gh", "exit 1");
+    script(
+      bin,
+      "workwork",
+      `case "$1 $2" in
+      'blueprints save') cat > '${recipe}' ;;
+      'blueprints --json') echo '${JSON.stringify([{ ...blueprint, custom: true }])}' ;;
+      'blueprints delete') : ;;
+      'prompt '*) printf 'Prepare a release\n\n## Standard\n\nRelease instructions\n' ;;
+      '--blueprint fake') echo '${JSON.stringify([items[2]])}' ;;
+    esac`,
+    );
+    const previousPath = process.env.PATH;
+    process.env.PATH = `${bin}:${previousPath}`;
+    writeFileSync(
+      join(state, "candidates.json"),
+      JSON.stringify({ at: new Date().toISOString(), items }),
+    );
+    const server = serve(state, 0, "127.0.0.1", () => ({}));
+    await once(server, "listening");
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+    const call = (path: string, body?: unknown, method = body === undefined ? "GET" : "POST") =>
+      fetch(`${url}/${path}`, {
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    try {
+      const save = (fields: typeof parameters) =>
+        call("blueprints", { ...blueprint, parameters: fields }, "PUT");
+      expect((await save([parameters[0], parameters[0]])).status).toBe(400);
+      expect((await save([{ ...parameters[0], defaults: ["Unknown"] }])).status).toBe(400);
+      expect((await save(parameters)).ok).toBe(true);
+      expect(JSON.parse(readFileSync(recipe, "utf8"))).toEqual(blueprint);
+      expect(await (await call("blueprints")).json()).toMatchObject([{ ...blueprint, parameters }]);
+      expect(
+        (await call("jobs", { items: items.slice(0, 2), values: { fake: { "Version bump": [] } } }))
+          .status,
+      ).toBe(400);
+      expect(readJobs(state)).toEqual([]);
+      expect((await call("jobs", { items: [items[0]] })).ok).toBe(true);
+      expect(
+        (
+          await call("jobs", {
+            items: [items[1]],
+            pin: { tier: "builder" },
+            values: { fake: { "Version bump": ["Major"], Checks: [] } },
+          })
+        ).ok,
+      ).toBe(true);
+      const [first, second] = readJobs(state);
+      expect(first.parameterValues).toEqual({
+        "Version bump": ["Patch"],
+        Checks: ["Smoke test", "Lint"],
+        Notes: ["Mention fixes"],
+      });
+      expect(second).toMatchObject({
+        tier: "builder",
+        parameterValues: { "Version bump": ["Major"], Notes: ["Mention fixes"] },
+      });
+      expect(second.parameterValues).not.toHaveProperty("Checks");
+      expect((await save([{ ...parameters[0], defaults: [] }])).ok).toBe(true);
+      expect((await call("blueprints/run", { name: "fake", repo })).status).toBe(400);
+      expect(
+        (
+          await call("blueprints/run", {
+            name: "fake",
+            repo,
+            values: { fake: { "Version bump": ["Minor"] } },
+          })
+        ).ok,
+      ).toBe(true);
+      expect(await (await call(`jobs/${first.id}/prompt`)).json()).toMatch(
+        /Prepare a release[^]*Blueprint parameters[^]*"Patch"[^]*## Standard/,
+      );
+      expect((await call("blueprints/delete", { name: "fake" })).ok).toBe(true);
+      expect(await (await call("blueprints")).json()).toEqual([{ ...blueprint, custom: true }]);
+    } finally {
+      server.close();
+      process.env.PATH = previousPath;
+    }
+  });
+
   test("candidates.sweep: serve sweeps every repo of the user's under $SRC, and only those", async () => {
     const source = mkdtempSync(join(scratch, "src-"));
     const state = mkdtempSync(join(scratch, "state-"));

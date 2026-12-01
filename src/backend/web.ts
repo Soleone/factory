@@ -1,4 +1,11 @@
 import {
+  readBlueprintParameters,
+  resolveBlueprintValues,
+  saveBlueprintParameters,
+  validateBlueprintParameters,
+} from "./blueprintParameters.ts";
+import {
+  candidatePrompt,
   readCandidates,
   refreshCandidates,
   refreshingCandidates,
@@ -151,8 +158,7 @@ export function serve(
     if (job.prompt) return job.prompt;
     const run = job.attempts[0] && join(dirname(job.attempts[0].log), "prompt.md");
     if (run && existsSync(run)) return readFileSync(run, "utf8");
-    const [item] = candidates([job.item]);
-    return output("workwork", ["prompt", item.id], item.repo);
+    return candidatePrompt("workwork", job.item, job.parameterValues);
   }
   function jobPr(id: string) {
     const job = readJobs(state).find((job) => job.id === id);
@@ -258,23 +264,36 @@ export function serve(
     },
     "POST /api/goals/import": (body: { plan: string }) => importPlanText(state, body.plan),
     // Read fresh each time: it's quick, and the user may have just edited a blueprint of their own.
-    "GET /api/blueprints": async (): Promise<Blueprint[]> =>
-      JSON.parse(await output("workwork", ["blueprints", "--json"], process.cwd())),
+    "GET /api/blueprints": async (): Promise<Blueprint[]> => {
+      const blueprints: Blueprint[] = JSON.parse(
+        await output("workwork", ["blueprints", "--json"], process.cwd()),
+      );
+      const definitions = readBlueprintParameters(state);
+      return blueprints.map((blueprint) => ({
+        ...blueprint,
+        parameters: blueprint.custom ? definitions.get(blueprint.name) : undefined,
+      }));
+    },
     // Saving or deleting one changes what every repo's candidates are.
-    "PUT /api/blueprints": async (body: Omit<Blueprint, "custom">) => {
-      await output("workwork", ["blueprints", "save"], process.cwd(), JSON.stringify(body));
+    "PUT /api/blueprints": async ({ parameters, ...blueprint }: Omit<Blueprint, "custom">) => {
+      const checked = validateBlueprintParameters(parameters === undefined ? [] : parameters);
+      await output("workwork", ["blueprints", "save"], process.cwd(), JSON.stringify(blueprint));
+      saveBlueprintParameters(state, blueprint.name, checked);
       refresh();
     },
     "POST /api/blueprints/delete": async (body: { name: string }) => {
+      if (!/^[a-z0-9][a-z0-9-]*$/.test(body.name)) throw new Error("Invalid blueprint name");
       await output("workwork", ["blueprints", "delete", body.name], process.cwd());
+      saveBlueprintParameters(state, body.name, []);
       refresh();
     },
-    "POST /api/blueprints/run": async (body: { name: string; repo: string }) => {
+    "POST /api/blueprints/run": async (body: { name: string; repo: string; values?: unknown }) => {
       const found: Item[] = JSON.parse(
         await output("workwork", ["--blueprint", body.name, "--json"], body.repo),
       );
       if (found.length === 0) throw new Error(`${body.name} finds nothing to do in ${body.repo}`);
-      return addJobs(state, found, "pick");
+      const parameters = resolveBlueprintValues(found, readBlueprintParameters(state), body.values);
+      return addJobs(state, found, "pick", { parameters });
     },
     "POST /api/candidates/prompt": (body: { repo: string; id: string }) => {
       const [item] = candidates([body]);
@@ -283,12 +302,16 @@ export function serve(
     "POST /api/jobs": ({
       items,
       pin = {},
+      values,
     }: {
       items: { repo: string; id: string }[];
       pin?: Pin;
+      values?: unknown;
     }) => {
       const { agent, model, effort, preset, tier } = pin;
-      return addJobs(state, candidates(items), "pick", { agent, model, effort, preset, tier });
+      const wanted = candidates(items);
+      const parameters = resolveBlueprintValues(wanted, readBlueprintParameters(state), values);
+      return addJobs(state, wanted, "pick", { agent, model, effort, preset, tier, parameters });
     },
     "POST /api/jobs/own": (body: {
       repo: string;

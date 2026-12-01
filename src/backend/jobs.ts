@@ -23,6 +23,7 @@ import {
   type Item,
   type Job,
   type Note,
+  type ParameterValues,
   type Pin,
   type PrError,
   type Settings,
@@ -67,6 +68,7 @@ export type NewJob = Pick<Job, "id" | "item" | "source"> &
       | "tier"
       | "prompt"
       | "promptImages"
+      | "parameterValues"
       | "after"
       | "parent"
       | "gates"
@@ -421,7 +423,12 @@ export function addJobs(
   state: string,
   items: Item[],
   source: Job["source"],
-  pin: Omit<NewJob, "id" | "item" | "source"> = {},
+  {
+    parameters,
+    ...pin
+  }: Omit<NewJob, "id" | "item" | "source" | "parameterValues"> & {
+    parameters?: ReadonlyMap<string, ParameterValues>;
+  } = {},
 ): Job[] {
   const at = new Date().toISOString();
   const active = new Set(
@@ -431,7 +438,10 @@ export function addJobs(
   );
   return items
     .filter((item) => !active.has(sameWork(item)))
-    .map((item) => addJob(state, { id: newId(), item, source, ...pin }, at));
+    .map((item) => {
+      const parameterValues = parameters?.get(item.blueprint);
+      return addJob(state, { id: newId(), item, source, ...pin, parameterValues }, at);
+    });
 }
 
 export const newId = () => randomBytes(4).toString("hex");
