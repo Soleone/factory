@@ -615,22 +615,24 @@ export function demoApi(): Plugin {
                 path === `/${log}` || path === `/${log.replace(/agent\.log$/, "prompt.md")}`,
             );
           response.writeHead(attempt ? 200 : 404, { "content-type": "text/plain; charset=utf-8" });
-          return response.end(
-            attempt
-              ? path.endsWith("prompt.md")
-                ? "Demo prompt: review the sample task and run tests.\n"
-                : `${attempt.error ?? "Reviewed the sample task.\n\nChanges\n  Added coverage for empty exports and quoted values.\n\nVerification\n  ✓ All 12 tests passed.\n  Opened a demo PR for review."}\n`
-              : "not found",
-          );
+          if (!attempt) return response.end("not found");
+          if (path.endsWith("prompt.md")) {
+            return response.end("Demo prompt: review the sample task and run tests.\n");
+          }
+          const log =
+            attempt.error ??
+            "Reviewed the sample task.\n\nChanges\n  Added coverage for empty exports and quoted values.\n\nVerification\n  ✓ All 12 tests passed.\n  Opened a demo PR for review.";
+          return response.end(`${log}\n`);
         }
         if (!path.startsWith("/api/")) return next();
-        if (`${request.method} ${path}` === "GET /api/chat") return chat.listen(response);
+        const route = `${request.method} ${path}`;
+        if (route === "GET /api/chat") return chat.listen(response);
         try {
           let text = "";
           for await (const chunk of request) text += chunk;
           const result = dispatch(
             snapshot,
-            `${request.method} ${path}`,
+            route,
             text ? JSON.parse(text) : undefined,
             searchParams,
           );
