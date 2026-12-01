@@ -237,13 +237,14 @@ export function queued(jobs: Job[]) {
   return {
     picks: waiting.filter((job) => job.source === "pick"),
     auto: waiting.filter((job) => job.source === "auto"),
-    // A goal's nodes wait while the goal does (for approval, or paused); milestones never run themselves.
-    fromGoals: waiting.filter(
-      (job) =>
-        job.of &&
-        byId.get(job.of)?.state === "queued" &&
-        !jobs.some((each) => each.parent === job.id),
-    ),
+    fromGoals: waiting.flatMap((job) => {
+      // Nodes wait while their goal is paused or awaiting approval.
+      const goal = job.of ? byId.get(job.of) : undefined;
+      if (goal?.state !== "queued") return [];
+      // Milestones group other nodes; they never run themselves.
+      if (jobs.some((child) => child.parent === job.id)) return [];
+      return [{ job, goal }];
+    }),
   };
 }
 
@@ -433,7 +434,7 @@ export function QueueView({
           <Section title={`From goals (${fromGoals.length})`}>
             <RowGroup>
               <AnimatePresence mode="popLayout" initial={false}>
-                {fromGoals.map((job) => (
+                {fromGoals.map(({ job, goal }) => (
                   <Glide key={job.id}>
                     <Row
                       leading={<StateIcon state={job.state} />}
@@ -442,7 +443,7 @@ export function QueueView({
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {job.tier && <TierBadge tier={job.tier} />}
                           {job.machine && <Alone />}
-                          {byId.get(job.of!)!.item.title}
+                          {goal.item.title}
                         </span>
                       }
                     />
