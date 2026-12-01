@@ -320,7 +320,7 @@ function Factory({
                 />
               </ScrollingTabsContent>
               <ScrollingTabsContent value="job">
-                <NewJobForm act={act} onQueued={() => setAdding("")} />
+                <NewJobForm act={act} defaultRepo={project} onQueued={() => setAdding("")} />
               </ScrollingTabsContent>
               <ScrollingTabsContent value="image">
                 <ImageForm

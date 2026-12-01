@@ -11,6 +11,7 @@ The web page `factory serve` gives. It reads and writes the same state as the CL
 | `page.inbox-badge`    | Something blocks work                               | The Inbox tab's count uses the accent color; otherwise it is muted                              |
 | `page.project-filter` | You pick a project next to the tabs                 | Every tab shows only that project; there is no other project filter                             |
 | `page.add-work`       | You press Add work                                  | One dialog gathers every way in: a job of your own, a goal, an image, candidates and blueprints |
+| `page.job-repo`       | You open Add work → Job                             | Repo starts with the filtered project if it is available in the picker; you can change it       |
 | `page.activity`       | You click an Activity entry                         | That job's details open in place                                                                |
 | `page.old-links`      | A link names a tab from before the tabs were merged | It still opens what it named                                                                    |
 
