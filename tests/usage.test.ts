@@ -27,6 +27,7 @@ test("reserve.read-rate: the page and reserve reader share quota reads and back 
   vi.stubEnv("USERPROFILE", home);
   let now = Date.UTC(2026, 0, 1);
   vi.spyOn(Date, "now").mockImplementation(() => now);
+  vi.spyOn(Math, "random").mockReturnValue(0.5);
   vi.spyOn(console, "error").mockImplementation(() => {});
   let codexCalls = 0;
   vi.stubGlobal(
@@ -37,7 +38,7 @@ test("reserve.read-rate: the page and reserve reader share quota reads and back 
         case 2:
           return new Response(null, { status: 429 });
         case 3:
-          return new Response(null, { status: 429, headers: { "Retry-After": "1800" } });
+          return new Response(null, { status: 429, headers: { "Retry-After": "90" } });
         default:
           return Response.json(codexUsage);
       }
@@ -52,7 +53,7 @@ test("reserve.read-rate: the page and reserve reader share quota reads and back 
     const fresh = await first;
     expect(fresh.fiveHour.used).toBe(30);
     expect(page([pool])).toEqual({ [pool]: fresh });
-    now += 5 * minute - 1;
+    now += minute + 5000 - 1;
     await expect(readUsage(pool)).resolves.toEqual(fresh);
     expect(codexCalls).toBe(1);
 
@@ -60,13 +61,13 @@ test("reserve.read-rate: the page and reserve reader share quota reads and back 
     expect(page([pool])).toEqual({ [pool]: fresh });
     await expect(readUsage(pool)).rejects.toThrow("429");
     await expect(readUsage("anthropic")).resolves.toMatchObject({ fiveHour: { used: 0 } });
-    now += 10 * minute - 1;
+    now += 10 * minute + 10_000 - 1;
     await expect(readUsage(pool)).rejects.toThrow("429");
     expect(codexCalls).toBe(2);
 
     now += 1;
     await expect(readUsage(pool)).rejects.toThrow("429");
-    now += 30 * minute - 1;
+    now += 90_000 + 10_000 - 1;
     expect(page([pool])).toEqual({ [pool]: fresh });
     await expect(readUsage(pool)).rejects.toThrow("429");
     expect(codexCalls).toBe(3);

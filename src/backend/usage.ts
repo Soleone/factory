@@ -8,16 +8,16 @@ import type { ReadUsage, USAGE_POOLS, Usage, UsageWindow } from "./types.ts";
 const CLAUDE = "https://api.anthropic.com/api/oauth/usage";
 const CODEX = "https://chatgpt.com/backend-api/wham/usage";
 const MINUTE = 60_000;
-const REFRESH_INTERVAL = 5 * MINUTE;
+const jitter = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 
 class UsageRateLimit extends Error {
-  readonly retryAt: number;
+  readonly retryAt: number | null;
 
   constructor(retryAfter: string | null) {
     super("usage endpoint answered 429");
     const value = retryAfter ?? "";
     const at = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value);
-    this.retryAt = Number.isFinite(at) ? at : 0;
+    this.retryAt = Number.isFinite(at) ? at : null;
   }
 }
 
@@ -68,16 +68,18 @@ export function readUsage(pool: string): Promise<ReadUsage> {
     .then(
       (fresh) => {
         const at = Date.now();
-        entry.refreshAt = at + REFRESH_INTERVAL;
+        entry.refreshAt = at + MINUTE + jitter(0, 10_000);
         entry.rateLimits = 0;
         return { ...fresh, at };
       },
       (error: Error) => {
         const now = Date.now();
-        entry.refreshAt = now + REFRESH_INTERVAL;
         if (error instanceof UsageRateLimit) {
           const backoff = Math.min(60 * MINUTE, 10 * MINUTE * 2 ** entry.rateLimits++);
-          entry.refreshAt = Math.max(now + backoff, error.retryAt);
+          entry.refreshAt =
+            Math.max(now + MINUTE, error.retryAt ?? now + backoff) + jitter(5_000, 15_000);
+        } else {
+          entry.refreshAt = now + MINUTE + jitter(0, 10_000);
         }
         throw error;
       },
@@ -110,7 +112,7 @@ export function usageCache(file: string) {
   return (pools: string[]): Record<string, ReadUsage> => {
     const read: Record<string, ReadUsage> = {};
     for (const pool of pools) {
-      if (Date.now() - (known[pool]?.at ?? 0) >= REFRESH_INTERVAL) {
+      if (Date.now() - (known[pool]?.at ?? 0) >= MINUTE) {
         const request = readUsage(pool);
         if (tried.get(pool) !== request) {
           tried.set(pool, request);
