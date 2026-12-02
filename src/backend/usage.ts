@@ -8,6 +8,18 @@ import type { ReadUsage, USAGE_POOLS, Usage, UsageWindow } from "./types.ts";
 const CLAUDE = "https://api.anthropic.com/api/oauth/usage";
 const CODEX = "https://chatgpt.com/backend-api/wham/usage";
 const MINUTE = 60_000;
+const REFRESH_INTERVAL = 5 * MINUTE;
+
+class UsageRateLimit extends Error {
+  readonly retryAt: number;
+
+  constructor(retryAfter: string | null) {
+    super("usage endpoint answered 429");
+    const value = retryAfter ?? "";
+    const at = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value);
+    this.retryAt = Number.isFinite(at) ? at : 0;
+  }
+}
 
 type CodexWindow = { used_percent: number; reset_at: number } | null;
 type CodexUsage = { rate_limit: { primary_window: CodexWindow; secondary_window: CodexWindow } };
@@ -41,8 +53,39 @@ const READERS: Record<(typeof USAGE_POOLS)[number], () => Promise<Usage>> = {
   },
 };
 
-const usage = (pool: string): Promise<Usage> => READERS[pool as keyof typeof READERS]();
-export const fiveHour = async (pool: string): Promise<UsageWindow> => (await usage(pool)).fiveHour;
+const requests = new Map<
+  string,
+  { result: Promise<ReadUsage>; refreshAt: number; rateLimits: number }
+>();
+
+/** Share pending reads and cooldowns between callers in this process. A failed read never holds a reserve. */
+export function readUsage(pool: string): Promise<ReadUsage> {
+  const previous = requests.get(pool);
+  if (previous && Date.now() < previous.refreshAt) return previous.result;
+
+  const result = Promise.resolve()
+    .then(() => READERS[pool as keyof typeof READERS]())
+    .then(
+      (fresh) => {
+        const at = Date.now();
+        entry.refreshAt = at + REFRESH_INTERVAL;
+        entry.rateLimits = 0;
+        return { ...fresh, at };
+      },
+      (error: Error) => {
+        const now = Date.now();
+        entry.refreshAt = now + REFRESH_INTERVAL;
+        if (error instanceof UsageRateLimit) {
+          const backoff = Math.min(60 * MINUTE, 10 * MINUTE * 2 ** entry.rateLimits++);
+          entry.refreshAt = Math.max(now + backoff, error.retryAt);
+        }
+        throw error;
+      },
+    );
+  const entry = { result, refreshAt: Infinity, rateLimits: previous?.rateLimits ?? 0 };
+  requests.set(pool, entry);
+  return result;
+}
 
 async function claudeUsage(token: string): Promise<Usage> {
   const data = await get<ClaudeUsage>(CLAUDE, {
@@ -56,26 +99,30 @@ async function claudeUsage(token: string): Promise<Usage> {
 }
 
 /**
- * The last usage read of each pool asked for, read again in the background once a minute old. Each
+ * The last usage read of each pool asked for, refreshed in the background. Each
  * good read is kept in that file, so a restart, or a token that expired while nothing ran, still shows one.
  */
 export function usageCache(file: string) {
   const known: Record<string, ReadUsage> = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : {};
-  const tried = new Map<string, number>();
+  const tried = new Map<string, Promise<ReadUsage>>();
   return (pools: string[]): Record<string, ReadUsage> => {
     const read: Record<string, ReadUsage> = {};
     for (const pool of pools) {
-      if (Date.now() - (tried.get(pool) ?? 0) > MINUTE) {
-        tried.set(pool, Date.now());
-        usage(pool).then(
-          (fresh) => {
-            known[pool] = { ...fresh, at: Date.now() };
-            writeFileSync(file, JSON.stringify(known));
-          },
-          (error: Error) => console.error(`factory: can't read ${pool}'s usage: ${error.message}`),
-        );
+      if (Date.now() - (known[pool]?.at ?? 0) >= REFRESH_INTERVAL) {
+        const request = readUsage(pool);
+        if (tried.get(pool) !== request) {
+          tried.set(pool, request);
+          request
+            .then((fresh) => {
+              known[pool] = fresh;
+              writeFileSync(file, JSON.stringify(known));
+            })
+            .catch((error: Error) =>
+              console.error(`factory: can't read ${pool}'s usage: ${error.message}`),
+            );
+        }
       }
       if (known[pool]) read[pool] = known[pool];
     }
@@ -85,6 +132,7 @@ export function usageCache(file: string) {
 
 async function get<T>(url: string, headers: Record<string, string>): Promise<T> {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+  if (response.status === 429) throw new UsageRateLimit(response.headers.get("Retry-After"));
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return (await response.json()) as T;
 }

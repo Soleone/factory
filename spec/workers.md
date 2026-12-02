@@ -45,12 +45,12 @@ Every worker comes from a preset. A pool is one account's usage limit, shared by
 
 ## Reserves
 
-| Rule                 | When                                                    | Then                                                                                      |
-| -------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `reserve.hold`       | A pool's 5-hour window used reaches its reserve percent | The pool starts nothing new until the window resets; jobs already running finish          |
-| `reserve.below`      | The pool is below its reserve                           | It works on                                                                               |
-| `reserve.read-fails` | Factory can't read a pool's usage                       | Nothing is held; usage-limit hits still apply                                             |
-| `reserve.read-rate`  | Reserves are set                                        | Usage is read at most once a minute, for `claude` and pi's `anthropic` and `openai-codex` |
+| Rule                 | When                                                    | Then                                                                                                                                                                                                           |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reserve.hold`       | A pool's 5-hour window used reaches its reserve percent | The pool starts nothing new until the window resets; jobs already running finish                                                                                                                               |
+| `reserve.below`      | The pool is below its reserve                           | It works on                                                                                                                                                                                                    |
+| `reserve.read-fails` | Factory can't read a pool's usage                       | Nothing is held; usage-limit hits still apply                                                                                                                                                                  |
+| `reserve.read-rate`  | The page or the reserve check needs usage               | Each process shares pending reads per pool and asks at most every five minutes. HTTP 429 backs off from ten minutes to one hour, or longer if `Retry-After` requires it. The page keeps the last good reading. |
 
 > Why: other apps share the same subscriptions. Only the 5-hour window matters here; the weekly one is yours to manage.
 

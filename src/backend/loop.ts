@@ -43,7 +43,7 @@ import {
 import { findPr } from "./review.ts";
 import { alive, compactAt, livePath, output, readSettings, resumePath } from "./state.ts";
 import { claudeStartupRejected, noFacts, readStream, type Facts } from "./stream.ts";
-import { fiveHour } from "./usage.ts";
+import { readUsage } from "./usage.ts";
 import { watch } from "./triggers.ts";
 import {
   needsParameterInput,
@@ -56,6 +56,7 @@ import {
   type Outcome,
   type Pool,
   type Preset,
+  type ReadUsage,
   type Settings,
   type Status,
   type UsageWindow,
@@ -160,7 +161,10 @@ export async function run(options: RunOptions): Promise<string> {
   let topping: Promise<void> | undefined;
   const borrowed = new Set<string>();
   /** Each pool's last usage read, shared by its workers so one read serves them all. */
-  const reads = new Map<string, { at: number; done: Promise<void> }>();
+  const reads = new Map<
+    string,
+    { at: number; request: Promise<UsageWindow | ReadUsage>; done: Promise<void> }
+  >();
   const piPresets = slots
     .map((slot) => slot.preset)
     .filter((preset) => preset.agent === "pi" && preset.model);
@@ -232,16 +236,18 @@ export async function run(options: RunOptions): Promise<string> {
 
   /**
    * Holds a pool until its 5-hour window resets once the window reaches the pool's reserve, so
-   * other apps on the account keep some. Reads at most once a minute; a failed read holds nothing.
-   * Reads the settings each time, so a changed reserve applies at once.
+   * other apps on the account keep some. Rechecks the reserve against the latest quota once a
+   * minute, without bypassing the quota reader's cache or cooldown. A failed read holds nothing.
    */
   function keepReserve(pool: Pool): Promise<void> {
     const reserve = readSettings(state).reserves[pool.name];
     const last = reads.get(pool.name);
     if (reserve === undefined || pool.until) return Promise.resolve();
     if (last && Date.now() - last.at < MINUTE) return last.done;
-    const done = (options.usage ?? fiveHour)(pool.name).then(
-      ({ used, resets }) => {
+    const request = options.usage ? options.usage(pool.name) : readUsage(pool.name);
+    const done = request.then(
+      (reading) => {
+        const { used, resets } = "fiveHour" in reading ? reading.fiveHour : reading;
         pool.used = used;
         if (used >= 100 - reserve && resets && resets > Date.now()) {
           const wake = Math.min(resets + 2 * MINUTE, options.until ?? Infinity);
@@ -250,9 +256,11 @@ export async function run(options: RunOptions): Promise<string> {
         }
         writeStatus();
       },
-      (error: Error) => log(`can't read ${pool.name}'s usage: ${error.message}`),
+      (error: Error) => {
+        if (request !== last?.request) log(`can't read ${pool.name}'s usage: ${error.message}`);
+      },
     );
-    reads.set(pool.name, { at: Date.now(), done });
+    reads.set(pool.name, { at: Date.now(), request, done });
     return done;
   }
 
