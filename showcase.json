@@ -1,0 +1,55 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Soleone/showcase/main/schema/showcase.schema.json",
+  "title": "Factory",
+  "pitch": "Queue coding jobs overnight and review what came back in the morning.",
+  "description": "Pick small maintenance jobs or split a goal into dependent work. Factory schedules local coding agents within their usage limits and puts the results and questions in one inbox.",
+  "kind": "local-web-app",
+  "stage": "product",
+  "repo": "https://github.com/Soleone/factory",
+  "brand": { "icon": "public/favicon.svg" },
+  "media": {
+    "motion": "docs/media/factory-demo.webp",
+    "capture": "pnpm media:capture"
+  },
+  "demo": {
+    "local": "pnpm demo",
+    "strategy": "replay",
+    "externals": [
+      {
+        "name": "Local workers, image generation and provider quotas",
+        "type": "model",
+        "seam": "build:demo browser transport",
+        "standIn": "simulated",
+        "note": "Worker activity and usage are simulated, and images are bundled illustrations; no agents, commands or providers are called."
+      },
+      {
+        "name": "Live Agent conversations",
+        "type": "model",
+        "seam": "build:demo browser transport",
+        "standIn": "canned",
+        "note": "Chat plays a sample conversation and gives canned replies; nothing is sent to a model or session."
+      },
+      {
+        "name": "workwork candidates",
+        "type": "app",
+        "seam": "build:demo browser transport",
+        "standIn": "canned",
+        "note": "Candidates come from two fictional projects; the demo never scans a repository."
+      },
+      {
+        "name": "GitHub pull requests",
+        "type": "service",
+        "seam": "build:demo browser transport",
+        "standIn": "simulated",
+        "note": "PRs and diffs are examples; review actions never contact GitHub or change a repository."
+      },
+      {
+        "name": "Factory state, worktrees and Tasks mirror",
+        "type": "data",
+        "seam": "build:demo browser transport",
+        "standIn": "omitted",
+        "note": "The demo uses only its bundled sample workspace and browser memory, not local files, credentials or the Tasks app."
+      }
+    ]
+  }
+}

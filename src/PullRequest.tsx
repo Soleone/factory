@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { confirm } from "@/Confirm";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
 import {
   onTrain,
   prUrl,
@@ -106,10 +107,17 @@ export function PrLine({ url, pr }: { url: string; pr?: Pr }) {
   const checks = pr?.state === "OPEN" && CHECKS[pr.checks];
   return (
     <span className="flex flex-wrap items-center gap-x-3">
-      <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1">
-        <GitPullRequestIcon className="size-3.5" aria-hidden="true" />
-        {url.replace("https://github.com/", "")}
-      </a>
+      {DEMO ? (
+        <span className="inline-flex items-center gap-1">
+          <GitPullRequestIcon className="size-3.5" aria-hidden="true" />
+          Sample PR #{url.split("/").at(-1)}
+        </span>
+      ) : (
+        <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1">
+          <GitPullRequestIcon className="size-3.5" aria-hidden="true" />
+          {url.replace("https://github.com/", "")}
+        </a>
+      )}
       {pr ? (
         <>
           {checks && (

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { confirm } from "@/Confirm";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
 import {
   critical,
   depths,
@@ -274,7 +275,7 @@ function GoalView({
             )
           )}
           {goal.state !== "done" && <Replan goal={goal} act={act} />}
-          <ExportButton goal={goal} act={act} />
+          {!DEMO && <ExportButton goal={goal} act={act} />}
           {goal.state !== "done" && (
             <Button
               variant="ghost"

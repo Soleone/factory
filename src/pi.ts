@@ -1,3 +1,4 @@
+import type { ChatEntry } from "@/backend/chat.ts";
 import { piStep, type AgentMessage, type AgentTool } from "@/components/soleone/agent";
 
 // Pi's RPC records and messages, reduced to the fields the page reads; from pluck's src/agent/pi.ts.
@@ -41,6 +42,8 @@ export type PiRecord = {
   success?: boolean;
   error?: string;
   data?: unknown;
+  chats?: ChatEntry[];
+  current?: string;
 };
 
 /** A question from one of Pi's extensions; Pi waits for the answer, or its timeout. */

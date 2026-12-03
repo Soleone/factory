@@ -1,6 +1,7 @@
 import { PowerIcon } from "lucide-react";
 import { useState } from "react";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
 import {
   presetId,
   workersOf,
@@ -28,6 +29,8 @@ import { WorkerName } from "@/WorkerName";
 export function Controls({ snapshot, act }: { snapshot: Snapshot; act: Act }) {
   const { settings, on, status } = snapshot;
   const stopping = on && status?.stopping;
+  const startLabel = DEMO ? "Simulate run" : "Turn on";
+  const stopLabel = DEMO ? "Stop simulation" : "Turn off";
   const [run, setRun] = useState<RunRequest>();
   const count = (preset: Preset) => run?.workers[presetId(preset)] ?? workersOf(preset);
 
@@ -68,17 +71,22 @@ export function Controls({ snapshot, act }: { snapshot: Snapshot; act: Act }) {
           }
         >
           <PowerIcon data-icon="inline-start" />
-          {stopping ? "Turning off…" : on ? "Turn off" : "Turn on"}
+          {stopping ? "Turning off…" : on ? stopLabel : startLabel}
         </TooltipTrigger>
-        <TooltipContent>Shift-click to turn on with your defaults</TooltipContent>
+        <TooltipContent>
+          {DEMO
+            ? "Shift-click to simulate with defaults"
+            : "Shift-click to turn on with your defaults"}
+        </TooltipContent>
       </Tooltip>
       <Dialog open={run !== undefined} onOpenChange={(open) => !open && setRun(undefined)}>
         <AnchoredDialogContent>
           <DialogHeader>
-            <DialogTitle>Turn the factory on</DialogTitle>
+            <DialogTitle>{DEMO ? "Simulate a run" : "Turn the factory on"}</DialogTitle>
             <DialogDescription>
-              For this run only; the defaults are under Settings. Your picks go first, then what
-              auto mode queues.
+              {DEMO
+                ? "Preview a worker picking up the first queued job. No task, agent or command will run."
+                : "For this run only; the defaults are under Settings. Your picks go first, then what auto mode queues."}
             </DialogDescription>
           </DialogHeader>
           {run && (
@@ -122,7 +130,7 @@ export function Controls({ snapshot, act }: { snapshot: Snapshot; act: Act }) {
                 })
               }
             >
-              Turn on
+              {DEMO ? "Start simulation" : "Turn on"}
             </Button>
           </DialogFooter>
         </AnchoredDialogContent>

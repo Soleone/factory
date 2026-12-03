@@ -1,9 +1,10 @@
 # factory
 
-Works coding tasks with headless `claude` and `pi`, until their usage limits run out. Two modes share one queue:
+Queue coding jobs overnight and review what came back in the morning. Factory runs local agents within their usage limits, then puts questions, results, and pull requests in one inbox.
 
-- **Maintenance:** small independent jobs from what [workwork](https://github.com/Soleone/workwork) finds across your repos. You pick them, or auto mode keeps the queue topped up overnight. In the morning, the results list what each agent did, with the PR it opened.
-- **Goals:** one large task, split into a graph of jobs that run in dependency order, several at once where they don't touch the same files, each building on the last, across usage resets. Every job merges into the goal's own integration branch; the final PR into main is yours to merge.
+[![Factory demo: review a sample pull request and simulate a queue run](docs/media/factory-demo.webp)](#try-the-browser-demo)
+
+## Quick start
 
 ```sh
 npm install -g @soleone/factory
@@ -11,6 +12,12 @@ factory serve    # http://127.0.0.1:7040
 ```
 
 Needs node 22+, git, [workwork](https://github.com/Soleone/workwork) 0.3 or later, `gh`, and whichever of `claude` and `pi` you use, logged in. Images need `codex`, logged in to ChatGPT.
+
+## Try the browser demo
+
+The [local preview](#development) opens on a sample Inbox. Open **Add CSV export tests** to read its diff, retry a failed task, or switch to **Queue** and choose **Simulate run** to see a sample worker pick up a job.
+
+This is the Factory UI with fictional projects and canned chat. Nothing executes, no login is needed, and workspace changes reset on reload. The demo never connects to your Factory instance, repositories, files, sessions, credentials, or providers.
 
 ## How it works
 
@@ -127,10 +134,6 @@ In `$DATA/apps/factory/` when `DATA` is set, otherwise `~/.local/share/factory/`
 - `worktrees/<repo>/<n>/`
 - `status.json`, `factory.pid`, `factory.log`: the current run, its pools and workers
 
-## Why not an LLM loop
-
-This replaces an assistant that ran the night from inside chat turns. It stopped whenever a turn ended, built its own queue, guards and "authorization" out of prompts, then got blocked by them, and rewrote its own instructions after every failure. The tasks themselves went fine. So here the loop is plain code, and a model only ever does one task, as a child process that exits. Nothing a model says decides what runs next, except through a plan that code validates.
-
 ## Development
 
 ```sh
@@ -141,11 +144,15 @@ vp check && vp test run && kit check
 
 The page is built on the [kit](https://github.com/Soleone/kit) web stack: Vite+, React, shadcn base-nova and the @soleone theme. `src/backend/` holds the CLI, the factory and the server; `src/` the page. `pn dev` runs Vite with hot reload at http://localhost:7040 in front of `factory serve` on 7041, which restarts when `src/backend/` changes. It uses your real state folder, so Turn on starts real agents. `pn build` bundles the CLI to `dist/cli.mjs` and the page to `dist/web/`. The Tasks store test runs against Tasks' own checkout (`$SRC/products/tasks/bin/tasks-cli`, or `TASKS_CLI`) and is skipped without it. The goal export test fakes `zip` and checks what it was given; the real-archive test, `vp test run tests/goals.test.ts -t "real zip"`, needs `zip` and `unzip` on PATH and is skipped without them.
 
-### Try the UI with dummy data
+### Preview or build the browser demo
 
-Run `pnpm dev:demo` and open [factory (demo)](http://localhost:7042). Browse sample candidates, reorder the queue, retry a failed job, review sample PRs, open the sample goal's graph, look at a sample image job's variants, or try the run and settings controls. Turn on shows simulated workers without executing any jobs.
+```sh
+pnpm demo                        # build and serve http://127.0.0.1:4311 after pnpm install
+pnpm build:demo                  # static files in dist/demo/
+pnpm preview:demo                # serve the built files without rebuilding
+```
 
-The demo does not start `factory serve`, call `workwork` or GitHub, or read or write your real Factory state. Changes are shared across tabs and reset when you restart the demo server.
+For frontend development with hot reload, run `pnpm dev:demo`. Publish only `dist/demo/` to a static host at its site root. No backend or credentials are needed; never expose `factory serve` as the demo. To regenerate the README loop, stop the preview and run `pnpm media:capture` with [agent-browser](https://github.com/vercel-labs/agent-browser) and FFmpeg (libwebp) on PATH.
 
 ### Release
 

@@ -14,6 +14,8 @@ import {
   XIcon,
 } from "lucide-react";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
+import { imageUrl, loadImage } from "@/transport";
 import { IMAGE_AGENT } from "@/backend/agents.ts";
 import { workersOf, type Job, type MadeImage, type Snapshot } from "@/backend/types.ts";
 import type { AgentImage } from "@/components/soleone/agent";
@@ -38,7 +40,6 @@ import { repoName } from "@/format";
 import { readImage } from "@/lib/readImage";
 
 const NO_PROJECT = "none";
-const imageUrl = (job: Job, file: string) => `/images/${job.id}/${file}`;
 /** Every image the job's attempts made, oldest first. */
 const madeBy = (job: Job) => job.attempts.flatMap((attempt) => attempt.images ?? []);
 
@@ -54,7 +55,7 @@ export function Thumbnails({ job, size }: { job: Job; size: string }) {
       {latest.map((image) => (
         <img
           key={image.file}
-          src={imageUrl(job, image.file)}
+          src={imageUrl(job.id, image.file)}
           alt={image.name}
           loading="lazy"
           className={`${size} rounded-sm border object-cover`}
@@ -105,7 +106,7 @@ export function Gallery({ job, act }: { job: Job; act: Act }) {
                 onClick={() => setShown(image.file)}
               >
                 <img
-                  src={imageUrl(job, image.file)}
+                  src={imageUrl(job.id, image.file)}
                   alt={name}
                   loading="lazy"
                   className="size-40 object-cover"
@@ -125,7 +126,7 @@ export function Gallery({ job, act }: { job: Job; act: Act }) {
             onReference={
               onReference &&
               (async (file) => {
-                onReference(await fetchImage(imageUrl(job, file)));
+                onReference(await fetchImage(imageUrl(job.id, file)));
                 setShown(undefined);
               })
             }
@@ -305,7 +306,10 @@ function ImageDialog({
   const [where, setWhere] = useState("");
   const [queued, setQueued] = useState<string[]>([]);
   const image = images[index];
-  const url = imageUrl(job, image.file);
+  const url = imageUrl(job.id, image.file);
+  const preview = (
+    <img src={url} alt={image.name} className="max-h-full max-w-full rounded-lg object-contain" />
+  );
   const project = job.item.repo && repoName(job.item.repo);
   const move = (by: number) => {
     setIndex((at) => (at + by + images.length) % images.length);
@@ -341,13 +345,13 @@ function ImageDialog({
       </DialogHeader>
       {/* A fixed height, so the bar below stays put while browsing images of other shapes. */}
       <div className="relative flex h-[60dvh] items-center justify-center">
-        <a href={url} target="_blank" rel="noreferrer" className="contents">
-          <img
-            src={url}
-            alt={image.name}
-            className="max-h-full max-w-full rounded-lg object-contain"
-          />
-        </a>
+        {DEMO ? (
+          preview
+        ) : (
+          <a href={url} target="_blank" rel="noreferrer" className="contents">
+            {preview}
+          </a>
+        )}
         {images.length > 1 && (
           <>
             <Button
@@ -377,10 +381,15 @@ function ImageDialog({
             <ImagePlusIcon />
           </IconAction>
         )}
-        <IconAction label="Download" render={<a href={url} download={`${job.id}-${image.file}`} />}>
-          <DownloadIcon />
-        </IconAction>
-        {project && (
+        {!DEMO && (
+          <IconAction
+            label="Download"
+            render={<a href={url} download={`${job.id}-${image.file}`} />}
+          >
+            <DownloadIcon />
+          </IconAction>
+        )}
+        {!DEMO && project && (
           <>
             <Input
               aria-label={`Where it goes in ${project}`}
@@ -431,5 +440,5 @@ function IconAction({ label, ...props }: { label: string } & ComponentProps<type
 }
 
 async function fetchImage(url: string) {
-  return readImage(await (await fetch(url)).blob());
+  return readImage(await loadImage(url));
 }

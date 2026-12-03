@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { XIcon } from "lucide-react";
+import { attemptText } from "@/transport";
+import { DEMO } from "@/demo";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -39,14 +41,16 @@ export function AttemptFile({
             <PopoverDescription>{agent}</PopoverDescription>
           </PopoverHeader>
           <div className="flex items-center gap-2">
-            <a
-              className="text-xs underline underline-offset-4"
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open raw {file.noun}
-            </a>
+            {!DEMO && (
+              <a
+                className="text-xs underline underline-offset-4"
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open raw {file.noun}
+              </a>
+            )}
             <Button
               variant="ghost"
               size="icon-sm"
@@ -57,13 +61,14 @@ export function AttemptFile({
             </Button>
           </div>
         </div>
-        <FileBody url={url} noun={file.noun} />
+        <FileBody log={log} kind={kind} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function FileBody({ url, noun }: { url: string; noun: string }) {
+function FileBody({ log, kind }: { log: string; kind: keyof typeof FILES }) {
+  const { noun } = FILES[kind];
   const [text, setText] = useState<string>();
   const [failed, setFailed] = useState(false);
 
@@ -71,16 +76,14 @@ function FileBody({ url, noun }: { url: string; noun: string }) {
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Request failed: ${response.status}`);
-        const raw = await response.text();
+        const raw = await attemptText(log, kind, controller.signal);
         if (!controller.signal.aborted) setText(readableLog(raw));
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
     })();
     return () => controller.abort();
-  }, [url]);
+  }, [log, kind]);
 
   if (failed)
     return (

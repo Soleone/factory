@@ -14,22 +14,8 @@ import type {
 import type { clonableRepos } from "./backend/repos.ts";
 import type { AgentImage } from "./components/soleone/agent";
 import type { DialogAnswer } from "./pi";
-
-async function call<T>(
-  method: string,
-  path: string,
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  const response = await fetch(path, {
-    method,
-    signal,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
-  return result;
-}
+import { DEMO } from "./demo";
+import { call, exportGoal } from "@/transport";
 
 export const api = {
   results: (repo: string | null, limit: number, signal: AbortSignal) => {
@@ -94,15 +80,7 @@ export const api = {
     call("POST", `/api/jobs/${id}/${action}`),
   /** Without `repo`, `project` names a new one to create. */
   /** Downloads the goal's export zip; it gathers PRs from GitHub, so it can take a while. */
-  exportGoal: async (id: string, slug: string) => {
-    const response = await fetch(`/api/jobs/${id}/export`);
-    if (!response.ok) throw new Error((await response.json()).error);
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(await response.blob());
-    link.download = `factory-goal-${slug}.zip`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  },
+  exportGoal,
   newGoal: (goal: { title: string; brief: string; repo?: string; project?: string }) =>
     call<Job>("POST", "/api/goals", goal),
   importPlan: (plan: string) => call<Job>("POST", "/api/goals/import", { plan }),
@@ -150,6 +128,9 @@ export const api = {
 /** Runs a change against the factory; the page reloads after it and shows what went wrong, if anything. */
 export type Act = (change: () => Promise<unknown>) => Promise<void>;
 
+const stateError = (failure: Error) =>
+  `${DEMO ? "Can't load the demo" : "Can't reach factory serve"}: ${failure.message}`;
+
 /** The factory's state, polled every few seconds and right after every change. */
 export function useFactory(): {
   snapshot?: Snapshot;
@@ -163,7 +144,7 @@ export function useFactory(): {
   const reload = useCallback(
     () =>
       call<Snapshot>("GET", "/api/state").then(setSnapshot, (failure: Error) =>
-        setError(`Can't reach factory serve: ${failure.message}`),
+        setError(stateError(failure)),
       ),
     [],
   );
@@ -171,7 +152,7 @@ export function useFactory(): {
   useEffect(() => {
     const load = () =>
       void call<Snapshot>("GET", "/api/state").then(setSnapshot, (failure: Error) =>
-        setError(`Can't reach factory serve: ${failure.message}`),
+        setError(stateError(failure)),
       );
     load();
     const timer = setInterval(load, 3000);

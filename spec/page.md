@@ -62,7 +62,8 @@ The web page `factory serve` gives. It reads and writes the same state as the CL
 
 ## Demo
 
-| Rule            | When                    | Then                                                                                                                                       |
-| --------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `demo.data`     | You run `pnpm dev:demo` | The page shows sample candidates, queue, goal, results, PRs and images that cover every feature, and Turn on simulates workers             |
-| `demo.isolated` | The demo runs           | It never starts `factory serve`, calls workwork or GitHub, or reads or writes your real state; changes reset when the demo server restarts |
+| Rule            | When                         | Then                                                                                                                                                        |
+| --------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `demo.data`     | You open the Factory demo    | Factory opens on a populated sample Inbox without signing in. The queue, goal, candidates, results, PRs, images and chat use synthetic data.                |
+| `demo.simulate` | You start or stop a demo run | The first queued pick shows a sample worker while the simulation is on and goes back to queued when it stops. No work is executed.                          |
+| `demo.isolated` | You use the Factory demo     | The UI discloses the simulation and uses browser memory for workspace changes, resetting on reload. It has no connection to real Factory or other services. |

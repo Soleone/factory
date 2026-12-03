@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { GitForkIcon, PlusIcon, XIcon } from "lucide-react";
+import { CodeIcon, GitForkIcon, PlusIcon, XIcon } from "lucide-react";
 import { ActivityView } from "@/ActivityView";
 import { BlueprintsView } from "@/BlueprintsView";
 import { api, useFactory, type Act } from "@/api";
 import { CloneDialog } from "@/CloneDialog";
 import type { Snapshot, UsageWindow as Used } from "@/backend/types.ts";
 import { AgentSidebar } from "@/components/soleone/agent";
+import { Corner } from "@/components/live/corners";
+import { DEMO } from "@/demo";
 import { isInteractiveTarget } from "@/components/soleone/theme";
 import { useRowKeys } from "@/rowKeys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/soleone/tooltip/tooltip";
@@ -34,6 +36,7 @@ import { SettingsDialog } from "@/SettingsDialog";
 import { clock, runStart } from "@/format";
 import { setQueryParam, useQueryParam } from "@/hooks/use-query-param";
 import { inbox } from "@/inbox";
+import { cn } from "@/lib/utils";
 import { NewGoalForm } from "@/NewGoalForm";
 import { NewJobForm } from "@/NewJobForm";
 import { InboxView } from "@/InboxView";
@@ -73,7 +76,7 @@ export function App() {
   return (
     // The agent sits beside every tab, and stays mounted so a reply keeps streaming while it's closed.
     <AgentSidebar
-      title="Live Agent"
+      title={DEMO ? "Sample chat" : "Live Agent"}
       header={<ChatSwitcher chat={chat} />}
       busy={chat.transcript.busy}
       agent={
@@ -144,7 +147,8 @@ function Factory({
 
   useGoKeys(setTab);
   useRowKeys();
-  const { isMobile, setOpen, setOpenMobile } = useSidebar();
+  const { isMobile, open, openMobile, setOpen, setOpenMobile } = useSidebar();
+  const agentVisible = isMobile ? openMobile : open;
   /** Starts the Live Agent chat with a question about a result. */
   const ask = (question: string) => {
     onAsk(question);
@@ -180,15 +184,24 @@ function Factory({
   };
 
   return (
-    <UseAsReference value={useAsReference}>
-      <div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4">
+    <UseAsReference value={DEMO ? undefined : useAsReference}>
+      <main
+        className={cn(
+          "mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4",
+          DEMO && "pb-24",
+        )}
+      >
         <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="flex flex-1 items-center gap-2">
             <h1 className="flex items-center gap-2 font-heading text-xl font-semibold">
               <Logo working={on} />
               Factory
             </h1>
-            {on ? <AccentBadge>on</AccentBadge> : <Badge variant="outline">off</Badge>}
+            {on ? (
+              <AccentBadge>{DEMO ? "simulating" : "on"}</AccentBadge>
+            ) : (
+              <Badge variant="outline">{DEMO ? "demo" : "off"}</Badge>
+            )}
             {Object.entries(snapshot.usage).map(([pool, usage]) => (
               <UsageRing
                 key={pool}
@@ -201,13 +214,25 @@ function Factory({
             <span className="text-sm text-muted-foreground">{run}</span>
           </div>
           <Controls snapshot={snapshot} act={act} />
-          <Button ref={cloneTrigger} variant="outline" size="sm" onClick={() => setCloneOpen(true)}>
-            <GitForkIcon /> Clone
-          </Button>
+          {!DEMO && (
+            <Button
+              ref={cloneTrigger}
+              variant="outline"
+              size="sm"
+              onClick={() => setCloneOpen(true)}
+            >
+              <GitForkIcon /> Clone
+            </Button>
+          )}
           <div className="flex items-center gap-1">
             <ThemePicker />
             <SettingsDialog snapshot={snapshot} act={act} />
           </div>
+          {DEMO && (
+            <p className="basis-full text-sm text-muted-foreground">
+              Sample workspace. Runs and replies are simulated; no agents or commands run.
+            </p>
+          )}
         </header>
         {error && (
           <div role="alert" className="flex items-start gap-2 text-sm text-destructive">
@@ -218,9 +243,14 @@ function Factory({
           </div>
         )}
         <Tabs value={tab} onValueChange={setTab}>
-          <div className="flex items-center gap-2">
+          <div className={cn("flex items-center gap-2", DEMO && "max-sm:flex-wrap")}>
             {/* The tabs don't fit a phone; they scroll on their own rather than the page. */}
-            <div className="min-w-0 overflow-x-auto overflow-y-hidden">
+            <div
+              className={cn(
+                "min-w-0 overflow-x-auto overflow-y-hidden",
+                DEMO && "max-sm:basis-full",
+              )}
+            >
               <TabsList>
                 <Tab value="inbox">
                   Inbox
@@ -280,13 +310,15 @@ function Factory({
             </div>
           </TabsContent>
         </Tabs>
-        <CloneDialog
-          act={act}
-          open={cloneOpen}
-          onOpenChange={setCloneOpen}
-          onCloned={() => setProjectRefresh((current) => current + 1)}
-          finalFocus={cloneTrigger}
-        />
+        {!DEMO && (
+          <CloneDialog
+            act={act}
+            open={cloneOpen}
+            onOpenChange={setCloneOpen}
+            onCloned={() => setProjectRefresh((current) => current + 1)}
+            finalFocus={cloneTrigger}
+          />
+        )}
         <Dialog open={adding !== ""} onOpenChange={(open) => !open && setAdding("")}>
           <TabbedDialogContent className="sm:max-w-3xl">
             <DialogHeader>
@@ -295,21 +327,23 @@ function Factory({
             <Tabs className="min-h-0" value={adding} onValueChange={setAdding}>
               <TabsList variant="line">
                 <TabsTrigger value="job">Job</TabsTrigger>
-                <TabsTrigger value="goal">Goal</TabsTrigger>
-                <TabsTrigger value="image">Image</TabsTrigger>
+                {!DEMO && <TabsTrigger value="goal">Goal</TabsTrigger>}
+                {!DEMO && <TabsTrigger value="image">Image</TabsTrigger>}
                 <TabsTrigger value="candidates">Candidates</TabsTrigger>
                 <TabsTrigger value="blueprints">Blueprints</TabsTrigger>
               </TabsList>
-              <ScrollingTabsContent value="goal">
-                <NewGoalForm
-                  act={act}
-                  onCreated={(id) => {
-                    setAdding("");
-                    setQueryParam("goal", id);
-                    setTab("goals");
-                  }}
-                />
-              </ScrollingTabsContent>
+              {!DEMO && (
+                <ScrollingTabsContent value="goal">
+                  <NewGoalForm
+                    act={act}
+                    onCreated={(id) => {
+                      setAdding("");
+                      setQueryParam("goal", id);
+                      setTab("goals");
+                    }}
+                  />
+                </ScrollingTabsContent>
+              )}
               <ScrollingTabsContent value="candidates" className="flex flex-col overflow-hidden">
                 <CandidatesView
                   snapshot={snapshot}
@@ -322,23 +356,43 @@ function Factory({
               <ScrollingTabsContent value="job">
                 <NewJobForm act={act} defaultRepo={project} onQueued={() => setAdding("")} />
               </ScrollingTabsContent>
-              <ScrollingTabsContent value="image">
-                <ImageForm
-                  snapshot={snapshot}
-                  act={act}
-                  projects={projects}
-                  references={references}
-                  onReferencesChange={setReferences}
-                  onQueued={() => setAdding("")}
-                />
-              </ScrollingTabsContent>
+              {!DEMO && (
+                <ScrollingTabsContent value="image">
+                  <ImageForm
+                    snapshot={snapshot}
+                    act={act}
+                    projects={projects}
+                    references={references}
+                    onReferencesChange={setReferences}
+                    onQueued={() => setAdding("")}
+                  />
+                </ScrollingTabsContent>
+              )}
               <ScrollingTabsContent value="blueprints">
                 <BlueprintsView act={act} />
               </ScrollingTabsContent>
             </Tabs>
           </TabbedDialogContent>
         </Dialog>
-      </div>
+        {DEMO && !agentVisible && (
+          <div className="pointer-events-none">
+            <Corner side="right">
+              <div className="pointer-events-auto -translate-y-14">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  nativeButton={false}
+                  render={
+                    <a href="https://github.com/Soleone/factory" target="_blank" rel="noreferrer" />
+                  }
+                >
+                  <CodeIcon data-icon="inline-start" /> Source &amp; install
+                </Button>
+              </div>
+            </Corner>
+          </div>
+        )}
+      </main>
     </UseAsReference>
   );
 }

@@ -1,7 +1,3 @@
-import { randomUUID } from "node:crypto";
-import type { ServerResponse } from "node:http";
-import type { Plugin } from "vite-plus";
-import { checkSettings } from "../src/backend/state.ts";
 import {
   canMerge,
   canRebase,
@@ -11,12 +7,14 @@ import {
   type Item,
   type Job,
   type Pin,
+  type ResultsPage,
   type RunRequest,
   type Settings,
   type Snapshot,
-} from "../src/backend/types.ts";
-import { jobContext, liveJobs, resultsPage } from "../src/backend/webHistory.ts";
-import type { PiRecord } from "../src/pi.ts";
+} from "./backend/types.ts";
+import type { PiRecord } from "./pi.ts";
+
+export const DEMO = import.meta.env.MODE === "demo";
 
 const DEMO_NOTES: Record<number, Omit<Job["notes"][number], "at" | "attempt">[]> = {
   0: [
@@ -60,6 +58,7 @@ function demoGoal(at: string, run: string): Job[] {
   });
   const earlier = (minutes: number) => new Date(Date.parse(at) - minutes * 60_000).toISOString();
   const completedAttempt = (
+    id: string,
     preset: string,
     peak: number,
     compactions: number,
@@ -73,7 +72,7 @@ function demoGoal(at: string, run: string): Job[] {
       start: earlier(40),
       end: earlier(20),
       outcome: "done",
-      log: `runs/${run}/goal-1/agent.log`,
+      log: `runs/${run}/${id}-1/agent.log`,
       turns: 2,
       followups: 1,
       peak,
@@ -143,7 +142,7 @@ function demoGoal(at: string, run: string): Job[] {
       state: "done",
       touches: [],
       gates: [],
-      attempts: [completedAttempt("opus", 60_000, 0)],
+      attempts: [completedAttempt("plan", "opus", 60_000, 0)],
     }),
     milestone("core", "Milestone: core", { state: "done" }),
     milestone("formats", "Milestone: formats", { after: ["core"] }),
@@ -152,21 +151,20 @@ function demoGoal(at: string, run: string): Job[] {
       parent: "core",
       tier: "builder",
       state: "done",
-      attempts: [completedAttempt("sol", 150_000, 1)],
+      attempts: [completedAttempt("writer", "sol", 150_000, 1)],
       notes: [
         {
           at,
           attempt: 1,
           kind: "factory",
           text: "merged into goal/export",
-          url: "https://example.com/demo/pull/21",
+          url: "/atlas/pull/21",
         },
       ],
     }),
     node("csv", "CSV format", {
       parent: "formats",
       tier: "grunt",
-      state: "running",
       notes: [
         { at: earlier(6), attempt: 1, kind: "step", text: "Reading the shared writer" },
         { at: earlier(4), attempt: 1, kind: "step", text: "Header row and column order" },
@@ -186,7 +184,7 @@ function demoGoal(at: string, run: string): Job[] {
       state: "done",
       checkpoint: true,
       unverified: ["checked in a browser"],
-      attempts: [completedAttempt("luna", 260_000, 3)],
+      attempts: [completedAttempt("json", "luna", 260_000, 3)],
       notes: [{ at, attempt: 1, kind: "factory", text: "merged into goal/export" }],
     }),
     node("xlsx", "XLSX format", { parent: "formats", tier: "builder", needs: ["display"] }),
@@ -242,20 +240,21 @@ function demoImageJob(at: string, run: string): Job {
 }
 
 /** The demo image job's variants: the same icon in two palettes. */
-function demoImage(file: string): string | undefined {
+export function demoImageUrl(file: string): string {
   const palette = {
     "1-1.svg": ["#1e3a5f", "#f4c95d", "#e85d4a"],
     "1-2.svg": ["#f3efe6", "#4f8a6e", "#2b2b2b"],
   }[file];
-  if (!palette) return undefined;
+  if (!palette) throw new Error(`No sample image ${file}`);
   const [background, map, pin] = palette;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="${background}"/>
   <path d="M96 168 L192 136 L320 168 L416 136 L416 360 L320 392 L192 360 L96 392 Z" fill="${map}"/>
   <path d="M192 136 L192 360 M320 168 L320 392" stroke="${background}" stroke-opacity="0.35" stroke-width="10"/>
   <path d="M256 128 C206 128 176 166 176 208 C176 264 256 336 256 336 C256 336 336 264 336 208 C336 166 306 128 256 128 Z" fill="${pin}"/>
   <circle cx="256" cy="208" r="30" fill="${background}"/>
 </svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 type DemoState = Omit<Snapshot, "reviewed" | "queuedFollowups">;
@@ -296,7 +295,7 @@ function seed(): DemoState {
             end: at,
             outcome: failed ? "failed" : "done",
             log: `runs/${run}/${id}-1/agent.log`,
-            url: index < 2 ? `https://example.com/demo/pull/${index + 1}` : undefined,
+            url: index < 2 ? `/atlas/pull/${index + 1}` : undefined,
             error: failed ? "Demo setup failed: dependency install exited with code 1" : undefined,
           },
         ],
@@ -424,39 +423,11 @@ const tool = (id: string, name: string, args: Record<string, unknown>, output: s
 /** A finished review by the Live Agent, so its tool steps show without an agent. */
 function demoTranscript(): ChatMessage[] {
   const steps = [
-    tool(
-      "t1",
-      "bash",
-      {
-        command:
-          "factory report --json | jq '.jobs[] | select(.state == \"done\") | {id, title: .item.title, pr: .attempts[-1].url}'",
-      },
-      '{ "id": "result1", "title": "Add CSV export tests", "pr": "https://example.com/demo/pull/1" }\n{ "id": "result2", "title": "Check the quickstart links", "pr": "https://example.com/demo/pull/2" }',
-    ),
-    tool(
-      "t2",
-      "bash",
-      {
-        command:
-          "gh pr view https://example.com/demo/pull/1 --json title,mergeable,statusCheckRollup,files --jq '{title, mergeable, checks: [.statusCheckRollup[].conclusion]}'",
-      },
-      '{ "title": "Add CSV export tests", "mergeable": "MERGEABLE", "checks": ["SUCCESS", "SUCCESS"] }',
-    ),
-    tool(
-      "t3",
-      "read",
-      { path: "/demo/atlas/src/export/csv.ts" },
-      "export function toCsv(rows: string[][]) { ... }",
-    ),
-    tool(
-      "t4",
-      "web_search",
-      { queries: ["RFC 4180 line endings", "Excel CSV quoted newline import"] },
-      "RFC 4180 https://www.rfc-editor.org/rfc/rfc4180\nExcel import notes https://support.microsoft.com/",
-    ),
+    tool("t1", "sample_results", {}, "Add CSV export tests; Check the quickstart links"),
+    tool("t2", "sample_checks", { pull: 1 }, "CSV tests passing; no conflicts"),
   ];
   return [
-    { role: "user", content: "Review today's results and merge what's ready." },
+    { role: "user", content: "What is ready to review from this sample run?" },
     { role: "assistant", content: steps.map((step) => step.call) },
     ...steps.map((step) => step.result),
     {
@@ -489,11 +460,11 @@ function demoChat() {
     {
       id: "tasks",
       agent: "claude",
-      title: "Why did the tasks sync job fail twice?",
+      title: "Why did the reconnect tests stop?",
       lastActive: Date.now() - 2 * hour,
       messages: exchange(
-        "Why did the tasks sync job fail twice?",
-        "Both runs hit an expired token halfway through. A retry with a fresh token fixes it.",
+        "Why did the reconnect tests stop?",
+        "The sample runner stopped at dependency setup. Retry puts the test job back in the queue.",
       ),
     },
     {
@@ -508,9 +479,7 @@ function demoChat() {
     },
   ];
   let current: string | undefined = "tonight";
-  const pages = new Set<ServerResponse>();
-  const send = (page: ServerResponse, record: PiRecord) =>
-    page.write(`data: ${JSON.stringify(record)}\n\n`);
+  const listeners = new Set<(record: PiRecord) => void>();
   const model = {
     type: "response",
     success: true,
@@ -520,39 +489,37 @@ function demoChat() {
   const listing = () => ({
     type: "chats",
     current,
-    chats: chats.map(({ id, agent, title, lastActive }) => ({ id, agent, title, lastActive })),
+    chats: chats.map(({ id, agent, title, lastActive }) => ({
+      id,
+      agent,
+      title,
+      lastActive,
+      prompted: true,
+    })),
   });
   const messagesOf = () => chats.find((each) => each.id === current)?.messages ?? [];
-  const replay = (page: ServerResponse) => {
-    send(page, listing());
-    send(page, model);
-    for (const message of messagesOf()) send(page, { type: "message_start", message });
+  const replay = (send: (record: PiRecord) => void) => {
+    send({ type: "reset" });
+    send(listing());
+    send(model);
+    for (const message of messagesOf()) send({ type: "message_start", message });
   };
   const selectChat = (id: string | undefined) => {
     current = id;
-    for (const page of pages) {
-      send(page, { type: "reset" });
-      replay(page);
-    }
+    for (const send of listeners) replay(send);
     return null;
   };
   return {
-    listen(page: ServerResponse) {
-      page.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
-      page.write(": connected\n\n");
-      replay(page);
-      pages.add(page);
-      page.on("close", () => pages.delete(page));
+    listen(this: void, send: (record: PiRecord) => void) {
+      replay(send);
+      listeners.add(send);
+      return () => {
+        listeners.delete(send);
+      };
     },
-    say({
-      message: text,
-      images = [],
-    }: {
-      message: string;
-      images?: { data: string; mimeType: string }[];
-    }) {
+    say(text: string) {
       if (!current) {
-        current = randomUUID();
+        current = crypto.randomUUID();
         chats.unshift({
           id: current,
           agent: "pi",
@@ -566,17 +533,14 @@ function demoChat() {
       chat.messages.push(
         {
           role: "user",
-          content: [
-            { type: "text", text },
-            ...images.map((image) => ({ type: "image" as const, ...image })),
-          ],
+          content: text,
         },
         {
           role: "assistant",
           content: [
             {
               type: "text",
-              text: "This is the demo, so no agent runs here. In the real factory I'd start with [the first result](factory:job/result1), then compare:\n\n| Job | State | Next |\n|---|---|---|\n| [First result](factory:job/result1) | review | merge |\n| [Failed run](factory:job/result3) | failed | retry |\n\nI'd run `factory merge` once you agree.",
+              text: "This is a canned reply; no agent received your message. In this sample workspace, [Add CSV export tests](factory:job/result1) is ready for review, and [Test reconnect after timeout](factory:job/result3) can be retried from the Inbox.",
             },
           ],
         },
@@ -587,95 +551,71 @@ function demoChat() {
   };
 }
 
-const chat = demoChat();
-
-export function demoApi(): Plugin {
+/** The demo holds only synthetic data. Every page load gets its own workspace. */
+export function createDemo() {
+  const snapshot = seed();
+  const chat = demoChat();
   return {
-    name: "factory-demo",
-    apply: "serve",
-    transformIndexHtml: (html) =>
-      html.replace("<title>Factory</title>", "<title>Factory (demo)</title>"),
-    configureServer(server) {
-      const snapshot = seed();
-      server.middlewares.use(async (request, response, next) => {
-        const { pathname: path, searchParams } = new URL(request.url ?? "/", "http://localhost");
-        if (path.startsWith("/images/")) {
-          const [, , id, file] = path.split("/");
-          const image = snapshot.jobs.some((job) => job.id === id && job.image)
-            ? demoImage(file)
-            : undefined;
-          response.writeHead(image ? 200 : 404, { "content-type": "image/svg+xml" });
-          return response.end(image ?? "");
-        }
-        if (path.startsWith("/runs/")) {
-          const attempt = snapshot.jobs
-            .flatMap((job) => job.attempts)
-            .find(
-              ({ log }) =>
-                path === `/${log}` || path === `/${log.replace(/agent\.log$/, "prompt.md")}`,
-            );
-          response.writeHead(attempt ? 200 : 404, { "content-type": "text/plain; charset=utf-8" });
-          if (!attempt) return response.end("not found");
-          if (path.endsWith("prompt.md")) {
-            return response.end("Demo prompt: review the sample task and run tests.\n");
-          }
-          const log =
-            attempt.error ??
-            "Reviewed the sample task.\n\nChanges\n  Added coverage for empty exports and quoted values.\n\nVerification\n  ✓ All 12 tests passed.\n  Opened a demo PR for review.";
-          return response.end(`${log}\n`);
-        }
-        if (!path.startsWith("/api/")) return next();
-        const route = `${request.method} ${path}`;
-        if (route === "GET /api/chat") return chat.listen(response);
-        try {
-          let text = "";
-          for await (const chunk of request) text += chunk;
-          const result = dispatch(
-            snapshot,
-            route,
-            text ? JSON.parse(text) : undefined,
-            searchParams,
-          );
-          response.writeHead(result === undefined ? 404 : 200, {
-            "content-type": "application/json",
-            "cache-control": "no-store",
-          });
-          return response.end(
-            JSON.stringify(result === undefined ? { error: "Unknown demo endpoint" } : result),
-          );
-        } catch (error) {
-          response.writeHead(400, { "content-type": "application/json" });
-          return response.end(JSON.stringify({ error: (error as Error).message }));
-        }
-      });
+    call(method: string, url: string, body?: unknown) {
+      const [path, query] = url.split("?", 2);
+      const result = dispatch(
+        snapshot,
+        chat,
+        `${method} ${path}`,
+        body,
+        new URLSearchParams(query),
+      );
+      if (result === undefined) throw new Error("This action is not available in the demo.");
+      return structuredClone(result);
+    },
+    listen: chat.listen,
+    attemptText(log: string, kind: "log" | "prompt") {
+      const attempt = snapshot.jobs
+        .flatMap((job) => job.attempts)
+        .find((entry) => entry.log === log);
+      if (!attempt) throw new Error("No sample attempt found.");
+      if (kind === "prompt") return "Sample prompt: make the requested change and add a test.";
+      return (
+        attempt.error ?? "Sample log: reviewed the code, added coverage and verified the change."
+      );
     },
   };
 }
 
 function dispatch(
   snapshot: DemoState,
+  chat: ReturnType<typeof demoChat>,
   route: string,
   body: unknown,
   query: URLSearchParams,
 ): unknown {
   const { jobs } = snapshot;
   switch (route) {
-    case "GET /api/state": {
-      const shown = liveJobs(jobs, snapshot.prs, items, snapshot.status);
-      return { ...snapshot, jobs: shown, ...jobContext(jobs, shown) };
+    case "GET /api/state":
+      return { ...snapshot, reviewed: [], queuedFollowups: [] } satisfies Snapshot;
+    case "GET /api/results": {
+      const { prs, train } = snapshot;
+      const repo = query.get("repo");
+      const results = jobs
+        .filter(
+          (job) =>
+            job.state !== "removed" && job.attempts.length && (!repo || job.item.repo === repo),
+        )
+        .sort((a, b) => b.attempts.at(-1)!.start.localeCompare(a.attempts.at(-1)!.start));
+      const active = (job: Job) =>
+        job.state === "queued" || job.state === "blocked" || job.state === "running";
+      const finished = results.filter((job) => !active(job));
+      return {
+        prs,
+        train,
+        repo,
+        running: results.filter(active),
+        finished: finished.slice(0, Number(query.get("limit") ?? RESULTS_BATCH_SIZE)),
+        total: finished.length,
+        reviewed: [],
+        queuedFollowups: [],
+      } satisfies ResultsPage;
     }
-    case "GET /api/results":
-      return resultsPage(
-        process.cwd(),
-        jobs,
-        query.get("repo"),
-        Number(query.get("limit") ?? RESULTS_BATCH_SIZE),
-        (urls) =>
-          Object.fromEntries(
-            urls.flatMap((url) => (snapshot.prs[url] ? [[url, snapshot.prs[url]]] : [])),
-          ),
-        snapshot.train,
-      );
     case "GET /api/projects":
       return [...new Set(items.map((item) => item.repo))].sort();
     case "GET /api/candidates":
@@ -684,13 +624,39 @@ function dispatch(
         scans: {},
         items,
         repos: [...new Set(items.map((item) => item.repo))].sort(),
-        root: "/home/me/src",
+        root: "/demo",
       };
     case "POST /api/goals":
     case "POST /api/goals/import":
       throw new Error("The demo doesn't plan or import goals.");
-    case "POST /api/jobs/own":
-      throw new Error("The demo doesn't queue jobs of your own.");
+    case "POST /api/jobs/own": {
+      const { repo, prompt, tier, title } = body as Pick<Job, "prompt" | "tier"> & {
+        repo: string;
+        title: string;
+      };
+      const id = crypto.randomUUID().replaceAll("-", "");
+      const job: Job = {
+        ...BLANK,
+        id,
+        item: {
+          repo,
+          label: repo.split("/").at(-1)!,
+          id,
+          title,
+          blueprint: "own",
+          attention: "decide",
+        },
+        source: "pick",
+        state: "queued",
+        added: new Date().toISOString(),
+        prompt,
+        tier,
+        attempts: [],
+        notes: [],
+      };
+      jobs.push(job);
+      return job;
+    }
     case "POST /api/images":
     case "POST /api/images/use":
       throw new Error("The demo doesn't generate or add images.");
@@ -727,7 +693,7 @@ function dispatch(
         if (!item || jobs.some((job) => job.item === item && job.state !== "removed")) continue;
         jobs.push({
           ...BLANK,
-          id: randomUUID().replaceAll("-", ""),
+          id: crypto.randomUUID().replaceAll("-", ""),
           item,
           source: "pick",
           state: "queued",
@@ -776,29 +742,30 @@ function dispatch(
           })),
         ],
       };
-    case "GET /api/github-profile":
-      return { name: "Demo User", email: "12345+demo-user@users.noreply.github.com" };
     case "PUT /api/settings":
-      snapshot.settings = checkSettings(body as Settings);
+      snapshot.settings = structuredClone(body as Settings);
       return null;
     case "POST /api/on": {
+      if (snapshot.on) return null;
       const { workers, until, limit } = body as RunRequest;
       const since = new Date().toISOString();
       const slots = presetWorkers(snapshot.settings.presets, workers).map((worker) => ({
         ...worker,
         reason: "Demo mode: no agents are launched",
       }));
-      // The goal's CSV step shows as running on the first worker of its tier.
-      const busy = slots.find((worker) => worker.preset === "luna");
-      if (busy)
+      const busy = slots[0];
+      const next = jobs.find((job) => job.source === "pick" && job.state === "queued");
+      if (busy && next) {
+        next.state = "running";
         Object.assign(busy, {
           state: "working",
-          job: "csv",
-          since: new Date(Date.now() - 7 * 60_000).toISOString(),
-          activity: "Running pnpm test src/csv",
+          job: next.id,
+          since,
+          activity: "Simulated: checking sample code",
           context: 48_000,
           reason: undefined,
         });
+      }
       snapshot.on = true;
       snapshot.status = {
         pid: 0,
@@ -812,13 +779,15 @@ function dispatch(
       return null;
     }
     case "POST /api/off":
+      for (const job of jobs) if (job.state === "running") job.state = "queued";
       snapshot.on = false;
+      snapshot.status = null;
       return null;
     case "POST /api/train":
       for (const id of (body as { ids: string[] }).ids) snapshot.train[id] = { step: "queued" };
       return null;
     case "POST /api/chat":
-      return chat.say(body as { message: string; images?: { data: string; mimeType: string }[] });
+      return chat.say((body as { message: string }).message);
     case "POST /api/chat/new":
       return chat.selectChat(undefined);
     case "POST /api/chat/open":

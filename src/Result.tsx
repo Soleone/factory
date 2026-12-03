@@ -16,6 +16,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { confirm } from "@/Confirm";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
 import {
   canMerge,
   canRebase,
@@ -474,9 +475,13 @@ function Outcome({
         pr?.draft && "draft",
         car && <TrainLine key="train" car={car} />,
         job.prError && <PrErrorFact key="error" job={job} url={url} act={act} />,
-        <a key="pr" href={url} target="_blank" rel="noreferrer" className="hover:underline">
-          #{url.split("/").at(-1)}
-        </a>,
+        DEMO ? (
+          <span key="pr">#{url.split("/").at(-1)}</span>
+        ) : (
+          <a key="pr" href={url} target="_blank" rel="noreferrer" className="hover:underline">
+            #{url.split("/").at(-1)}
+          </a>
+        ),
       ]
     : [job.state === "failed" && job.attempts.length > 1 && `${job.attempts.length} attempts`];
   // Free text goes last, so truncating it never hides a number.

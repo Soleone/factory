@@ -1,6 +1,8 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { AgentDialog } from "@/AgentDialog";
 import { api } from "@/api";
+import { watchChat } from "@/transport";
+import { DEMO } from "@/demo";
 import type { ChatEntry } from "@/backend/chat.ts";
 import type { Snapshot } from "@/backend/types.ts";
 import { AgentPanel, AgentSessionSwitcher, type AgentReferences } from "@/components/soleone/agent";
@@ -16,19 +18,16 @@ export function useChat() {
   const [current, setCurrent] = useState<string | null>(null);
   const [error, setError] = useState<string>();
 
-  useEffect(() => {
-    const events = new EventSource("/api/chat");
-    // On every (re)connect the server replays the list and the current chat so far.
-    events.onopen = () => setTranscript(emptyTranscript);
-    events.onmessage = (event) => {
-      const record = JSON.parse(event.data);
-      if (record.type === "chats") {
-        setChats(record.chats);
-        setCurrent(record.current ?? null);
-      } else setTranscript((transcript) => applyRecord(transcript, record));
-    };
-    return () => events.close();
-  }, []);
+  useEffect(
+    () =>
+      watchChat((record) => {
+        if (record.type === "chats") {
+          setChats(record.chats ?? []);
+          setCurrent(record.current ?? null);
+        } else setTranscript((transcript) => applyRecord(transcript, record));
+      }),
+    [],
+  );
 
   async function run(change: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -118,11 +117,15 @@ export function PlanView({
         error={chat.error ?? transcript.error}
         placeholder="What should the factory work on next?"
         emptyTitle="Plan the queue"
-        emptyDescription={`${agentName(agent)} looks through the candidates and queues jobs once you agree. It never turns the factory on.`}
+        emptyDescription={
+          DEMO
+            ? "Try the sample conversation. Replies are canned; no agent receives your message."
+            : `${agentName(agent)} looks through the candidates and queues jobs once you agree. It never turns the factory on.`
+        }
         suggestions={suggestions}
         onSend={(text, images) => run(() => api.chat(text, images))}
         onStop={() => void run(api.abortChat)}
-        acceptImages
+        acceptImages={!DEMO}
         references={references}
       />
     </>

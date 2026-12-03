@@ -1,6 +1,7 @@
 import { type ComponentProps, Fragment, useEffect, useState } from "react";
 import { GripVerticalIcon, PinIcon, PlusIcon, Settings2, XIcon } from "lucide-react";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
 import { ReorderHandle } from "@/ReorderHandle";
 import {
   presetId,
@@ -228,10 +229,12 @@ function SettingsForm({
           </StackedTabsContent>
           <StackedTabsContent value="github">
             <FieldGroup>
-              <CommitIdentityFields
-                value={draft.commitIdentity ?? { name: "", email: "" }}
-                onChange={(commitIdentity) => setDraft((draft) => ({ ...draft, commitIdentity }))}
-              />
+              {!DEMO && (
+                <CommitIdentityFields
+                  value={draft.commitIdentity ?? { name: "", email: "" }}
+                  onChange={(commitIdentity) => setDraft((draft) => ({ ...draft, commitIdentity }))}
+                />
+              )}
               <TriggerFields
                 value={draft.triggers}
                 onChange={(triggers) => setDraft({ ...draft, triggers })}

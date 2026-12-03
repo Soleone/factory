@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import { useEffect, useState, type ClipboardEvent } from "react";
 import { api, type Act } from "@/api";
+import { DEMO } from "@/demo";
 import { TIERS, type Tier } from "@/backend/types.ts";
 import type { AgentImage } from "@/components/soleone/agent";
 import { Button } from "@/components/ui/button";
@@ -169,16 +170,20 @@ export function NewJobForm({
             </div>
           )}
           <FieldDescription>
-            Markdown. Paste images here to attach them to the prompt.
+            {DEMO
+              ? "Saved in this sample queue until you reload. Nothing will run."
+              : "Markdown. Paste images here to attach them to the prompt."}
           </FieldDescription>
           {pasteError && <FieldDescription role="alert">{pasteError}</FieldDescription>}
         </Field>
-        <Field orientation="horizontal">
-          <Switch id="job-machine" checked={machine} onCheckedChange={setMachine} />
-          <FieldLabel htmlFor="job-machine">
-            Changes things outside its worktree, so it runs while no other job does
-          </FieldLabel>
-        </Field>
+        {!DEMO && (
+          <Field orientation="horizontal">
+            <Switch id="job-machine" checked={machine} onCheckedChange={setMachine} />
+            <FieldLabel htmlFor="job-machine">
+              Changes things outside its worktree, so it runs while no other job does
+            </FieldLabel>
+          </Field>
+        )}
         <div className="flex justify-end">
           <Button disabled={!repo || !prompt.trim() || reading > 0} onClick={submit}>
             Queue it
