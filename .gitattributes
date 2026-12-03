@@ -1,4 +1,6 @@
 # Vendored from upstream registries: kept out of reviews and language stats.
-src/components/ui/** linguist-vendored
-src/components/soleone/** linguist-vendored
+src/components/ui/** linguist-vendored text eol=lf
+src/components/soleone/** linguist-vendored text eol=lf
+src/hooks/use-mobile.ts text eol=lf
+components.json text eol=lf
 src/components/live/** linguist-vendored

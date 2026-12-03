@@ -75,6 +75,58 @@
   }
 }
 
+/* Factory focus treatment, applied after the vendor utilities. Keep the accent border on
+   bordered controls, the caret on text fields, and a thin ring on borderless controls.
+   Validation rings and the dialog's own elevation are not focus rings. */
+@layer utilities {
+  :is(
+      [data-slot="badge"],
+      .group\/button,
+      [data-slot="checkbox"],
+      [data-slot="item"],
+      [data-slot="select-trigger"],
+      [data-slot="switch"],
+      [data-slot="tabs-trigger"],
+      [data-slot="toggle"]
+    ):focus-visible:not([aria-invalid="true"]),
+  [data-slot="bubble-content"] :is(button, a):focus-visible,
+  [data-slot="field-label"]:has(> [data-slot="field"]):has(:focus-visible),
+  [data-slot="input-group"]:has([data-slot="input-group-control"]:focus-visible):not(
+      :has([aria-invalid="true"])
+    ) {
+    @apply ring-0;
+  }
+
+  [data-slot="tabs-trigger"]:focus-visible {
+    /* Keep the native keyboard outline, including on active line tabs with no visible border. */
+    outline-style: revert;
+    outline-width: revert;
+    @apply outline-ring/50;
+  }
+
+  :is([data-slot="input"], [data-slot="textarea"], [data-slot="sidebar-input"]):focus-visible:not(
+      [aria-invalid="true"]
+    ),
+  [data-slot="combobox-chips"]:focus-within:not(:has([aria-invalid="true"])) {
+    @apply border-input ring-0;
+  }
+
+  [data-slot="trace"] > :has(> [data-slot="trace-line"]):focus-visible,
+  [data-slot="trace-collapsible-trigger"]:focus-visible {
+    @apply ring-1 ring-ring;
+  }
+
+  :is(
+    [data-sidebar="group-label"],
+    [data-sidebar="group-action"],
+    [data-sidebar="menu-button"],
+    [data-sidebar="menu-action"],
+    [data-sidebar="menu-sub-button"]
+  ):focus-visible {
+    @apply ring-1;
+  }
+}
+
 /* Theme colors: an accent tile with the mark knocked out to the page canvas. */
 .logo-tile {
   fill: var(--om-accent);
