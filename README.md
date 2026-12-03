@@ -2,6 +2,8 @@
 
 Queue coding jobs overnight and review what came back in the morning. Factory runs local agents within their usage limits, then puts questions, results, and pull requests in one inbox.
 
+[Try it in your browser](https://factory.soleone.xyz)
+
 [![Factory demo: review a sample pull request and simulate a queue run](docs/media/factory-demo.webp)](#try-the-browser-demo)
 
 ## Quick start

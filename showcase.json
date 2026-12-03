@@ -6,6 +6,7 @@
   "kind": "local-web-app",
   "stage": "product",
   "repo": "https://github.com/Soleone/factory",
+  "live": "https://factory.soleone.xyz",
   "brand": { "icon": "public/favicon.svg" },
   "media": {
     "motion": "docs/media/factory-demo.webp",
