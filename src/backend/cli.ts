@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { readBlueprintParameters, resolveBlueprintValues } from "./blueprintParameters.ts";
-import { readCandidates } from "./candidates.ts";
+import { readCandidates, standaloneItem } from "./candidates.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -87,7 +87,8 @@ const HELP: Record<string, string> = {
                                use candidates factory lists; ask workwork only for missing ids
   factory add --blueprint NAME [--repo DIR] [<id>...]
                                what a blueprint finds in DIR, on-request ones too; ids pick some;
-                               \`workwork blueprints\` lists them
+                               \`workwork blueprints\` lists them. One with finder none queues one
+                               job, on DIR only when --repo is given
   factory add --prompt FILE --tier T [--repo DIR] [--title TEXT] [--after JOB]...
                                one job of your own, without workwork
   pin: --tier communicator|builder|grunt, or --preset ID, or --agent NAME [--model M] [--effort E]
@@ -382,9 +383,19 @@ async function add(
       throw new Error(`--after names no job ${after}; factory status lists them`);
   const repo = resolve(values.repo ?? ".");
   const uniqueIds = [...new Set(ids)];
-  const items = values.blueprint
-    ? await blueprintItems(values.blueprint, uniqueIds, repo)
-    : await candidateItems(uniqueIds, repo);
+  const standalone =
+    values.blueprint &&
+    (await standaloneItem(
+      STATE,
+      "workwork",
+      values.blueprint,
+      values.repo === undefined ? undefined : repo,
+    ));
+  const items = standalone
+    ? [standalone]
+    : values.blueprint
+      ? await blueprintItems(values.blueprint, uniqueIds, repo)
+      : await candidateItems(uniqueIds, repo);
   const names = new Set(items.map(({ blueprint }) => blueprint));
   if (overrides !== undefined && names.size !== 1)
     throw new Error("--parameters requires candidates from one blueprint");

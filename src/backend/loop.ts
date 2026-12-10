@@ -22,6 +22,7 @@ import {
   keepWork,
   release,
   requireIdentity,
+  scratchRepoPath,
   worktreeEnv,
   worktreeGit,
 } from "./git.ts";
@@ -914,7 +915,10 @@ export async function run(options: RunOptions): Promise<string> {
       (note) => note.kind === "result" && note.attempt === fresh.attempts.length + 1,
     );
     const url =
-      (outcome === "done" && !job.of && (await delivered(job.item))) ||
+      (outcome === "done" &&
+        !job.of &&
+        job.item.repo !== scratchRepoPath(state) &&
+        (await delivered(job.item))) ||
       result?.url ||
       whole.match(URL)?.at(-1);
     return {

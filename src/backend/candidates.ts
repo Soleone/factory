@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   closeSync,
   existsSync,
@@ -8,7 +8,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { scratchRepo } from "./git.ts";
 import { ownedRepos } from "./repos.ts";
 import { alive, output } from "./state.ts";
 import {
@@ -38,6 +39,33 @@ export async function candidatePrompt(workwork: string, item: Item, values?: Par
   return standard === -1
     ? `${prompt.trimEnd()}\n\n${section}`
     : `${prompt.slice(0, standard).trimEnd()}\n\n${section}${prompt.slice(standard)}`;
+}
+
+/**
+ * What running a blueprint with finder none queues: one job of its own each time, on `project` or,
+ * without one, in factory's scratch repo. Undefined for a blueprint that finds candidates in a repo.
+ */
+export async function standaloneItem(
+  state: string,
+  workwork: string,
+  name: string,
+  project?: string,
+): Promise<Item | undefined> {
+  const blueprints: Blueprint[] = JSON.parse(
+    await output(workwork, ["blueprints", "--json"], state),
+  );
+  const blueprint = blueprints.find((each) => each.name === name);
+  if (blueprint?.finder !== "none") return undefined;
+  const repo = project ?? (await scratchRepo(state));
+  return {
+    repo,
+    label: basename(repo),
+    // Its own id, so it can queue again with other values; workwork reads the name before the slash.
+    id: `${name}/${randomBytes(4).toString("hex")}`,
+    blueprint: name,
+    attention: blueprint.attention,
+    title: blueprint.description || name,
+  };
 }
 
 export function readCandidates(state: string): Candidates | undefined {

@@ -74,6 +74,26 @@ export async function checkout(
   await output("git", ["clean", "-fdq"], worktree);
 }
 
+/** Named for how the page and CLI show it, by the folder's name. */
+export const scratchRepoPath = (state: string) => join(state, "scratch", "no-project");
+
+/**
+ * The repo jobs on no project work in: a clone of a local origin holding one empty commit, so they
+ * get a worktree like any job and their work never leaves the machine.
+ */
+export async function scratchRepo(state: string): Promise<string> {
+  const repo = scratchRepoPath(state);
+  if (existsSync(repo)) return repo;
+  const origin = join(state, "scratch", "origin.git");
+  mkdirSync(repo, { recursive: true });
+  await output("git", ["init", "--quiet", "--initial-branch=main"], repo);
+  const identity = ["-c", "user.name=factory", "-c", "user.email=factory@localhost"];
+  await output("git", [...identity, "commit", "--quiet", "--allow-empty", "-m", "scratch"], repo);
+  await output("git", ["clone", "--quiet", "--bare", repo, origin], repo);
+  await output("git", ["remote", "add", "origin", origin], repo);
+  return repo;
+}
+
 /** origin's default branch, freshly fetched, as origin itself names it. */
 export async function originHead(repo: string): Promise<string> {
   await output("git", ["fetch", "--quiet", "origin"], repo);

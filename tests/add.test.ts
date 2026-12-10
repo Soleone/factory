@@ -4,8 +4,9 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { saveBlueprintParameters } from "../src/backend/blueprintParameters.ts";
+import { originHead, scratchRepo, scratchRepoPath } from "../src/backend/git.ts";
 import { addJobs, readJobs } from "../src/backend/jobs.ts";
-import { scratch, item, sh, script } from "./harness.ts";
+import { agents, gh, item, options, RESULT, scratch, script, setup, sh, work } from "./harness.ts";
 
 describe("the factory", () => {
   describe("factory add", () => {
@@ -99,6 +100,47 @@ describe("the factory", () => {
         { "Version bump": ["Minor"] },
       ]);
       expect(calls()).toBe("");
+    });
+
+    test("add.standalone: a blueprint with finder none queues on no project, again each time", async () => {
+      const { state } = setupAdd([]);
+      const bin = mkdtempSync(join(scratch, "bin-"));
+      script(
+        bin,
+        "workwork",
+        `echo '${JSON.stringify([{ name: "render", attention: "decide", description: "Renders props.", finder: "none" }])}'`,
+      );
+      const env = {
+        ...process.env,
+        DATA: join(state, "..", ".."),
+        PATH: `${bin}:${process.env.PATH}`,
+      };
+      const addStandalone = () =>
+        promisify(execFile)(
+          process.execPath,
+          ["src/backend/cli.ts", "add", "--blueprint", "render", "--parameters", "{}"],
+          { env },
+        );
+      await addStandalone();
+      await addStandalone();
+      const jobs = readJobs(state);
+      expect(jobs.map((job) => [job.item.repo, job.item.label, job.item.blueprint])).toEqual([
+        [scratchRepoPath(state), "no-project", "render"],
+        [scratchRepoPath(state), "no-project", "render"],
+      ]);
+      expect(jobs[0].item.id).not.toBe(jobs[1].item.id);
+      expect(await originHead(scratchRepoPath(state))).toBe("main");
+    });
+
+    test("add.standalone: a job on no project works in a scratch worktree and looks for no PR", async () => {
+      const base = setup([]);
+      const { calls } = gh();
+      agents({ pi: RESULT, claude: RESULT });
+      const repo = await scratchRepo(base.state);
+      addJobs(base.state, [{ ...item(repo, "render/1"), label: "no-project" }], "pick");
+      const [job] = await work(options(base));
+      expect(job.attempts).toMatchObject([{ outcome: "done" }]);
+      expect(() => calls()).toThrow();
     });
 
     test("add.lookup: asks workwork for an id factory doesn't list, and queues it", async () => {

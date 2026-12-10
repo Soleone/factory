@@ -48,7 +48,7 @@ export const api = {
     call("PUT", "/api/blueprints", blueprint),
   deleteBlueprint: (name: string) => call("POST", "/api/blueprints/delete", { name }),
   /** Queues every candidate the blueprint finds in the repo, on-request ones included. */
-  runBlueprint: (name: string, repo: string, values?: BlueprintValues) =>
+  runBlueprint: (name: string, repo?: string, values?: BlueprintValues) =>
     call<Job[]>("POST", "/api/blueprints/run", { name, repo, values }),
   /** What an agent is told to do for the candidate. */
   prompt: (item: { repo: string; id: string }) =>

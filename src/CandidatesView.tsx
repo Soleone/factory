@@ -473,7 +473,10 @@ function BlueprintNav({
     { title: "Found", names: found },
     {
       title: "Yours",
-      names: blueprints.filter((each) => each.custom).map((each) => each.name),
+      // A blueprint with finder none has no candidates; it runs from Blueprints.
+      names: blueprints
+        .filter((each) => each.custom && each.finder !== "none")
+        .map((each) => each.name),
     },
     {
       title: "On request",

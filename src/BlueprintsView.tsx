@@ -44,6 +44,7 @@ const FINDERS = [
   { value: "scan", label: "The whole repo, searched by the agent" },
   { value: "batch", label: "Batches of related code files" },
   { value: "batch tests", label: "Batches of related test files" },
+  { value: "none", label: "No repo needed: runs where you send it, on no project by default" },
 ];
 
 /** What workwork accepts as a blueprint's name. */
@@ -73,7 +74,7 @@ export function BlueprintsView({ act }: { act: Act }) {
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [repos, setRepos] = useState<string[]>([]);
   const [editing, setEditing] = useState<Blueprint>();
-  const [running, setRunning] = useState<{ blueprint: Blueprint; repo: string }>();
+  const [running, setRunning] = useState<{ blueprint: Blueprint; repo?: string }>();
   const [saves, setSaves] = useState(0);
 
   useEffect(() => {
@@ -99,7 +100,7 @@ export function BlueprintsView({ act }: { act: Act }) {
       }
       meta={[
         blueprint.attention,
-        blueprint.finder,
+        blueprint.finder === "none" ? "no repo" : blueprint.finder,
         blueprint.onRequest && "on request",
         blueprint.description,
       ]
@@ -111,15 +112,15 @@ export function BlueprintsView({ act }: { act: Act }) {
           Run on…
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-h-80 w-auto">
-          {repos.map((repo) => (
+          {[...(blueprint.finder === "none" ? [undefined] : []), ...repos].map((repo) => (
             <DropdownMenuItem
-              key={repo}
+              key={repo ?? ""}
               onClick={() => {
                 if (blueprint.parameters?.length) setRunning({ blueprint, repo });
                 else void act(() => api.runBlueprint(blueprint.name, repo));
               }}
             >
-              {repoName(repo)}
+              {repo ? repoName(repo) : "No project"}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -151,7 +152,7 @@ export function BlueprintsView({ act }: { act: Act }) {
     <div className="flex flex-col gap-6">
       <p className="text-sm text-muted-foreground">
         A blueprint is a reusable prompt that workwork turns into candidates in every repo. Running
-        one on a repo queues what it finds there.
+        one on a repo queues what it finds there; one that needs no repo runs on no project too.
       </p>
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -176,7 +177,7 @@ export function BlueprintsView({ act }: { act: Act }) {
       {running && (
         <QueueParametersDialog
           blueprints={[running.blueprint]}
-          description={`${running.blueprint.description || running.blueprint.name} in ${repoName(running.repo)}`}
+          description={`${running.repo ? `In ${repoName(running.repo)}` : "On no project"}: ${running.blueprint.description || running.blueprint.name}`}
           act={act}
           onClose={() => setRunning(undefined)}
           onQueue={(values) => api.runBlueprint(running.blueprint.name, running.repo, values)}

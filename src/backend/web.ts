@@ -10,6 +10,7 @@ import {
   refreshCandidates,
   refreshingCandidates,
   decideCandidates,
+  standaloneItem,
 } from "./candidates.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -287,10 +288,13 @@ export function serve(
       saveBlueprintParameters(state, body.name, []);
       refresh();
     },
-    "POST /api/blueprints/run": async (body: { name: string; repo: string; values?: unknown }) => {
-      const found: Item[] = JSON.parse(
-        await output("workwork", ["--blueprint", body.name, "--json"], body.repo),
-      );
+    /** Without `repo` only a blueprint with finder none, which then runs on no project. */
+    "POST /api/blueprints/run": async (body: { name: string; repo?: string; values?: unknown }) => {
+      const standalone = await standaloneItem(state, "workwork", body.name, body.repo);
+      if (!standalone && !body.repo) throw new Error(`${body.name} runs on a repo; pick one`);
+      const found: Item[] = standalone
+        ? [standalone]
+        : JSON.parse(await output("workwork", ["--blueprint", body.name, "--json"], body.repo!));
       if (found.length === 0) throw new Error(`${body.name} finds nothing to do in ${body.repo}`);
       const parameters = resolveBlueprintValues(found, readBlueprintParameters(state), body.values);
       return addJobs(state, found, "pick", { parameters });
