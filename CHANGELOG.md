@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.7](https://github.com/Soleone/factory/compare/v0.8.6...v0.8.7) (2026-12-10)
+
+### Features
+
+* run blueprints that need no repo on no project ([99ac203](https://github.com/Soleone/factory/commit/99ac203972704eb2a492e2a615c4cb388cd1a06f))
+
 ## [0.8.6](https://github.com/Soleone/factory/compare/v0.8.5...v0.8.6) (2026-12-10)
 
 ### Features
