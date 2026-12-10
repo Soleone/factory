@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.6](https://github.com/Soleone/factory/compare/v0.8.5...v0.8.6) (2026-12-10)
+
+### Features
+
+* add an isolated static Factory showcase ([3d2b575](https://github.com/Soleone/factory/commit/3d2b57550130b4992b421c843d23cb52fcca6b87))
+* add queue-time blueprint parameters ([c53d244](https://github.com/Soleone/factory/commit/c53d2445efa60ea79e664bd9903b06452e9776b0))
+
+### Bug Fixes
+
+* back off subscription usage reads on rate limits ([29975f6](https://github.com/Soleone/factory/commit/29975f609ca18693b56b42e3cc9bfcfa78208abc))
+* failures no longer stop a worker; setup blockers and faults are scoped ([#29](https://github.com/Soleone/factory/issues/29)) ([2ab3cdc](https://github.com/Soleone/factory/commit/2ab3cdc17ee3341730752cc4ed45fc3254fe3303))
+* jitter one-minute quota refreshes and rate-limit retries ([e24469c](https://github.com/Soleone/factory/commit/e24469c80d980e613e4704d7f573c489cb015b36))
+* **web:** default new jobs to the filtered project ([#42](https://github.com/Soleone/factory/issues/42)) ([1f26b1d](https://github.com/Soleone/factory/commit/1f26b1ddfa701acf2e1688e1a3a07dd424cae5d0))
+
 ## [0.8.5](https://github.com/Soleone/factory/compare/v0.8.1...v0.8.5) (2026-11-29)
 
 ### Features
