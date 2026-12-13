@@ -42,7 +42,7 @@ Behavior is written as rules in tables:
 - **MUST** appears only where a rule could be misread as optional.
 - A `> Why:` line follows a rule only when the reason isn't obvious.
 
-When behavior changes, change its rule and the test that cites it together. `kit check` fails on a duplicate rule, on a citation of an unknown one, and when no test cites any.
+When behavior changes, change its rule and the test that cites it together.
 
 ## Glossary
 

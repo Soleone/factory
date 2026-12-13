@@ -1,3 +1,5 @@
+"use client"
+
 import { memo, useEffect, useId, useRef, useState, type ClipboardEvent, type Dispatch, type SetStateAction, type ReactNode } from "react"
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown"
 import remarkGfm from "remark-gfm"
