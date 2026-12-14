@@ -81,3 +81,45 @@ test("reserve.read-rate: the page and reserve reader share quota reads and back 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("reserve.read-log: a pool that keeps failing is reported once, and again when it reads", async () => {
+  const home = mkdtempSync(join(tmpdir(), "factory-usage-"));
+  mkdirSync(join(home, ".claude"));
+  writeFileSync(
+    join(home, ".claude", ".credentials.json"),
+    JSON.stringify({ claudeAiOauth: { accessToken: "test" } }),
+  );
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  let now = Date.UTC(2026, 0, 1);
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  let calls = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() =>
+      ++calls < 3
+        ? new Response(null, { status: 429 })
+        : Response.json({ five_hour: null, seven_day: null }),
+    ),
+  );
+
+  try {
+    const page = usageCache(join(home, "usage.json"));
+    const read = () => (page(["claude"]), readUsage("claude").catch(() => {}));
+    for (let i = 0; i < 3; i++) {
+      await read();
+      now += 2 * 60 * minute;
+    }
+    expect(calls).toBe(3);
+    expect(errors.mock.calls.map(([line]) => line)).toEqual([
+      "factory: can't read claude's usage: usage endpoint answered 429",
+      "factory: reads claude's usage again",
+    ]);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

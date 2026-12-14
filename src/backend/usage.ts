@@ -103,12 +103,14 @@ async function claudeUsage(token: string): Promise<Usage> {
 /**
  * The last usage read of each pool asked for, refreshed in the background. Each
  * good read is kept in that file, so a restart, or a token that expired while nothing ran, still shows one.
+ * A pool that keeps failing is reported once, and again when it reads.
  */
 export function usageCache(file: string) {
   const known: Record<string, ReadUsage> = existsSync(file)
     ? JSON.parse(readFileSync(file, "utf8"))
     : {};
   const tried = new Map<string, Promise<ReadUsage>>();
+  const failing = new Set<string>();
   return (pools: string[]): Record<string, ReadUsage> => {
     const read: Record<string, ReadUsage> = {};
     for (const pool of pools) {
@@ -120,10 +122,13 @@ export function usageCache(file: string) {
             .then((fresh) => {
               known[pool] = fresh;
               writeFileSync(file, JSON.stringify(known));
+              if (failing.delete(pool)) console.error(`factory: reads ${pool}'s usage again`);
             })
-            .catch((error: Error) =>
-              console.error(`factory: can't read ${pool}'s usage: ${error.message}`),
-            );
+            .catch((error: Error) => {
+              if (failing.has(pool)) return;
+              failing.add(pool);
+              console.error(`factory: can't read ${pool}'s usage: ${error.message}`);
+            });
         }
       }
       if (known[pool]) read[pool] = known[pool];
