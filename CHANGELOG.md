@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.8](https://github.com/Soleone/factory/compare/v0.8.7...v0.8.8) (2026-12-14)
+
+### Bug Fixes
+
+* report a failing usage read once instead of on every retry ([56524f9](https://github.com/Soleone/factory/commit/56524f91b56151be36081b5db2e7da75098ddb36))
+
 ## [0.8.7](https://github.com/Soleone/factory/compare/v0.8.6...v0.8.7) (2026-12-10)
 
 ### Features
