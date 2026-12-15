@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { PauseIcon, PlayIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion, Reorder, useDragControls } from "motion/react";
 import { useState, type PointerEvent, type ReactNode, type Ref } from "react";
 import { api, type Act } from "@/api";
@@ -184,7 +184,19 @@ function Pool({ status, presets, act }: { status: Status | null; presets: Preset
 
 /** A job a worker has now, with the worker on it and what it does. */
 /** Without a worker the factory is off: the agent keeps working and the next run records it. */
-function Running({ worker, job, title }: { worker?: Worker; job: Job; title: ReactNode }) {
+function Running({
+  worker,
+  job,
+  title,
+  act,
+}: {
+  worker?: Worker;
+  job: Job;
+  title: ReactNode;
+  act: Act;
+}) {
+  // Its agent is being stopped; the worker lets go of it in a moment.
+  const pausing = job.blocked === "paused";
   const step = job.notes.findLast(
     (note) => note.kind === "step" && note.attempt === job.attempts.length + 1,
   );
@@ -226,7 +238,19 @@ function Running({ worker, job, title }: { worker?: Worker; job: Job; title: Rea
           )}
         </span>
       }
-    />
+    >
+      {!job.image && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pausing || job.exited}
+          onClick={() => act(() => api.pause(job.id))}
+        >
+          <PauseIcon data-icon="inline-start" />
+          {pausing ? "Pausing…" : "Pause"}
+        </Button>
+      )}
+    </Row>
   );
 }
 
@@ -360,6 +384,11 @@ export function QueueView({
         })
       : jobs.filter((job) => job.state === "running").map((job) => ({ worker: undefined, job }));
 
+  const stopping = new Set(running.map(({ job }) => job.id));
+  const paused = jobs.filter(
+    (job) => job.blocked === "paused" && !job.goal && !stopping.has(job.id),
+  );
+
   return (
     <div className="grid gap-8 pt-2 lg:grid-cols-[1fr_15rem]">
       <Pool status={on ? status : null} presets={settings.presets} act={act} />
@@ -368,7 +397,32 @@ export function QueueView({
           <Section title={`Running (${running.length})`}>
             <RowGroup>
               {running.map(({ worker, job }) => (
-                <Running key={job.id} worker={worker} job={job} title={details(job, false)} />
+                <Running
+                  key={job.id}
+                  worker={worker}
+                  job={job}
+                  title={details(job, false)}
+                  act={act}
+                />
+              ))}
+            </RowGroup>
+          </Section>
+        )}
+        {paused.length > 0 && (
+          <Section title={`Paused (${paused.length})`}>
+            <RowGroup>
+              {paused.map((job) => (
+                <Row
+                  key={job.id}
+                  leading={<StateIcon state="paused" />}
+                  title={details(job, !job.of)}
+                  meta={jobMeta(job, byId)}
+                >
+                  <Button variant="outline" size="sm" onClick={() => act(() => api.resume(job.id))}>
+                    <PlayIcon data-icon="inline-start" />
+                    Resume
+                  </Button>
+                </Row>
               ))}
             </RowGroup>
           </Section>

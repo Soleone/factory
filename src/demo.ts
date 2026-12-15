@@ -828,10 +828,19 @@ function dispatch(
       job.state = "queued";
       job.blocked = undefined;
       break;
-    case "pause":
+    case "pause": {
       job.state = "blocked";
       job.blocked = "paused";
+      const worker = snapshot.status?.workers.find((each) => each.job === id);
+      if (worker)
+        Object.assign(worker, {
+          state: "idle",
+          job: undefined,
+          activity: undefined,
+          context: undefined,
+        });
       break;
+    }
     case "replan":
       job.notes.push({
         at: new Date().toISOString(),

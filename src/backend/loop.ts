@@ -41,6 +41,7 @@ import {
   record,
   startJob,
 } from "./jobs.ts";
+import { killGroup, killJob } from "./processes.ts";
 import { findPr } from "./review.ts";
 import { alive, compactAt, livePath, output, readSettings, resumePath } from "./state.ts";
 import { claudeStartupRejected, noFacts, readStream, type Facts } from "./stream.ts";
@@ -104,9 +105,9 @@ const LOST_SESSION = /No conversation found with session ID|No session found mat
 /**
  * An attempt under way, kept in running/<job id>.json until it's recorded: its session, its worktree,
  * and the agent's pid while a turn runs. A run that stops leaves the agent working, and the next run
- * finishes the turn from this. Paused (an ask, a limit), it has no pid and keeps its worktree.
+ * finishes the turn from this. Paused (an ask, a limit, the user), it has no pid and keeps its worktree.
  */
-type Live = {
+export type Live = {
   begun: Begun;
   session: string;
   worktree: string;
@@ -118,7 +119,7 @@ type Live = {
   offset: number;
   pid?: number;
   /** What the next turn picks up from. */
-  waiting?: "asked" | "limited" | "alone" | "fault" | "interrupted";
+  waiting?: Paused | "interrupted";
   /** The turn this session started on, when not the first; later turns resume it. */
   sessionTurn?: number;
   /** Needs no worker here has, so the agent was told it can't check them. */
@@ -126,11 +127,11 @@ type Live = {
 };
 type Begun = Pick<Attempt, "run" | "agent" | "model" | "effort" | "preset" | "start" | "log">;
 
-const readLive = (state: string, id: string): Live | undefined =>
+export const readLive = (state: string, id: string): Live | undefined =>
   existsSync(livePath(state, id))
     ? JSON.parse(readFileSync(livePath(state, id), "utf8"))
     : undefined;
-const writeLive = (state: string, id: string, live: Live) =>
+export const writeLive = (state: string, id: string, live: Live) =>
   writeFileSync(livePath(state, id), JSON.stringify(live));
 
 const URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/\d+/g;
@@ -155,7 +156,8 @@ export async function run(options: RunOptions): Promise<string> {
     // A resume asked of an earlier run's worker isn't this one's.
     rmSync(resumePath(state, worker.id), { force: true });
   }
-  const agents = new Set<number>();
+  /** The job each running agent works on, by the agent's pid. */
+  const agents = new Map<number, string>();
   const wakers = new Set<() => void>();
   let stopping = false;
   let killing = false;
@@ -210,7 +212,7 @@ export async function run(options: RunOptions): Promise<string> {
     stopping = true;
     killing ||= kill;
     writeStatus();
-    if (kill) for (const pid of agents) killGroup(pid);
+    if (kill) for (const [pid, job] of agents) killJob(pid, job);
     for (const wake of wakers) wake();
   }
   const handOff = () => stop(false);
@@ -507,7 +509,9 @@ export async function run(options: RunOptions): Promise<string> {
         });
         log(`${worker.id} ${job.id} was limited before starting work; queued again`);
       } else if (result.paused) {
-        record(state, { type: "pause", id: job.id, reason: result.paused });
+        // Pausing a job blocked it already; a pause event would put it back in the queue.
+        if (result.paused !== "paused")
+          record(state, { type: "pause", id: job.id, reason: result.paused });
         if (discardCancelledJob(state, readJobs(state), job))
           log(`${worker.id} discards ${job.id}: its goal was canceled`);
         else log(`${worker.id} ${job.id} waits: ${result.paused}`);
@@ -622,6 +626,7 @@ export async function run(options: RunOptions): Promise<string> {
         if (stopping && !turned) return undefined;
         const env = envFor(job, live.worktree);
         await requireIdentity(worktreeGit(live.worktree, env));
+        if (reread(job).blocked === "paused") return pause(job, live, "paused", "");
         if (stopping && !turned) return undefined;
         const agent = agentOf();
         const input =
@@ -631,9 +636,10 @@ export async function run(options: RunOptions): Promise<string> {
         live.pid = startAgent(agent, live, input, job.id, env);
         writeLive(state, job.id, live);
       }
-      const { code, facts, timedOut, text } = await finishTurn(worker, live);
+      const { code, facts, timedOut, text } = await finishTurn(worker, job, live);
       turned = true;
       live.pid = undefined;
+      if (reread(job).blocked === "paused") return pause(job, live, "paused", text);
       if (killing) return { attempt: await end(job, live, "stopped", facts), text };
       if (timedOut) return { attempt: await end(job, live, "timeout", facts), text };
       if (facts.fault) {
@@ -851,7 +857,7 @@ export async function run(options: RunOptions): Promise<string> {
    * Waits for the turn's agent, ending it once it shows no sign of life for the idle time, and keeps
    * the worker's activity and context up to date from its stream.
    */
-  async function finishTurn(worker: Worker, live: Live) {
+  async function finishTurn(worker: Worker, job: Job, live: Live) {
     const exit = join(live.dir, "exit");
     const pid = live.pid!;
     let facts = noFacts();
@@ -860,7 +866,7 @@ export async function run(options: RunOptions): Promise<string> {
     let timedOut = false;
     // Exited before this run took it over: the pid may be some other process's by now, so leave it be.
     const exitedEarlier = existsSync(exit);
-    agents.add(pid);
+    agents.set(pid, job.id);
     try {
       // The exit file first: after a long hand-off the pid may be some other process's by now.
       while (!existsSync(exit) && alive(pid)) {
@@ -879,7 +885,7 @@ export async function run(options: RunOptions): Promise<string> {
         }
         if (!timedOut && Date.now() - quiet >= options.idleMs) {
           timedOut = true;
-          killGroup(pid);
+          killJob(pid, job.id);
         }
         await nap(Math.min(options.pollMs ?? 1000, 1000));
       }
@@ -1015,7 +1021,7 @@ type Handed = { job: Job; live: Live };
 type Turned =
   | { paused?: undefined; attempt: Attempt; text: string }
   | { paused: Paused; text: string; rejected?: Attempt; fault?: string };
-type Paused = "asked" | "limited" | "alone" | "fault";
+type Paused = "asked" | "limited" | "alone" | "fault" | "paused";
 
 async function cleanWorktree(worktree: string): Promise<boolean> {
   try {
@@ -1073,6 +1079,8 @@ function resumeText(live: Live, job: Job): string {
     return "Your last turn stopped on a fault of the agent itself, like a failed login, which has been fixed since. Check where you were and carry on.";
   if (live.waiting === "alone")
     return "No other job runs now, and none starts until you finish. Do what needed the machine, then carry on with the job.";
+  if (live.waiting === "paused")
+    return "The user paused this job and has now resumed it. Everything you had started was stopped, background processes included. Check where you were and carry on.";
   return "Your run was interrupted before it finished. Check where you were and carry on.";
 }
 
@@ -1253,21 +1261,6 @@ async function delivered(item: Item): Promise<string | undefined> {
     log(`gh can't find the PR for ${item.id}: ${(error as Error).message.trim().split("\n")[0]}`);
     return undefined;
   }
-}
-
-function killGroup(pid: number): void {
-  for (const [signal, delay] of [
-    ["SIGTERM", 0],
-    ["SIGKILL", 10_000],
-  ] as const)
-    setTimeout(() => {
-      try {
-        process.kill(-pid, signal);
-      } catch (error) {
-        // The group is already gone.
-        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-      }
-    }, delay).unref();
 }
 
 function log(message: string): void {

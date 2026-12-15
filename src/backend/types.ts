@@ -344,7 +344,7 @@ export type Job = Tuning & {
   escalations: number;
   /** The last merge, rebase or close of its PR from the page or CLI that failed, until the next try. */
   prError?: PrError;
-  /** An attempt is under way, maybe paused for an answer or a limit; its agent's session continues. */
+  /** An attempt is under way, maybe paused for an answer, a limit or by the user; its agent's session continues. */
   open: boolean;
   /** Set for the page: its handed-off agent has exited, and the next run records what it did. */
   exited?: true;

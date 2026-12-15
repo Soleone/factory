@@ -43,7 +43,7 @@ import {
   seePrError,
   setPrError,
 } from "./jobs.ts";
-import { resumeWorker, turnOff, turnOn } from "./power.ts";
+import { pauseJob, resumeJob, resumeWorker, turnOff, turnOn } from "./power.ts";
 import { closePr, Conflicts, mergePr, prCache, readPrDetails, rebasePr } from "./review.ts";
 import {
   approveGoal,
@@ -213,6 +213,9 @@ export function serve(
   }
   const projectPaths = (items: Item[]) =>
     [...new Set([...localRepos(), ...items.map((item) => item.repo)])].sort();
+  const isGoal = (id: string) =>
+    readJobs(state).some((job) => job.id === id && job.goal !== undefined);
+
   const routes: Record<string, (body: never, id: string) => unknown> = {
     // Repos with jobs too, so their history stays filterable after the repo or its candidates go.
     "GET /api/projects": () =>
@@ -330,8 +333,8 @@ export function serve(
     "POST /api/jobs/answer": (body: { text: string; re?: number }, id) =>
       answer(state, id, body.text, body.re),
     "POST /api/jobs/approve": (_, id) => approveGoal(state, id),
-    "POST /api/jobs/pause": (_, id) => pauseGoal(state, id),
-    "POST /api/jobs/resume": (_, id) => resumeGoal(state, id),
+    "POST /api/jobs/pause": (_, id) => (isGoal(id) ? pauseGoal(state, id) : pauseJob(state, id)),
+    "POST /api/jobs/resume": (_, id) => (isGoal(id) ? resumeGoal(state, id) : resumeJob(state, id)),
     "POST /api/jobs/cancel": (_, id) => cancelGoal(state, id),
     "POST /api/jobs/tier": (body: { tier: Tier }, id) => retierNode(state, id, body.tier),
     "POST /api/jobs/pin": (body: Pin, id) => pinJob(state, id, body),

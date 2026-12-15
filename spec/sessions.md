@@ -4,13 +4,15 @@ An attempt is one agent session. Factory talks to it as often as it needs; only 
 
 ## Follow-ups and resumes
 
-| Rule                    | When                                                                   | Then                                                                                                                        |
-| ----------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `session.followup`      | The agent stops without reporting a result, or a gate fails            | Factory sends a follow-up in the same session quoting how the run ended or what failed, up to `followups` times (default 2) |
-| `session.followups-out` | The follow-ups are used up                                             | The attempt fails; the next attempt is a fresh session with the earlier attempts' notes and kept work                       |
-| `session.resume`        | A question is answered, a usage limit resets, or the factory restarts  | The same session goes on in the same worktree                                                                               |
-| `session.never-saved`   | A session was never saved (the run stopped before the agent got going) | It starts over from the prompt in the same worktree, instead of failing the job                                             |
-| `session.lost`          | A pinned, paused job moves to another worker                           | Its session is dropped and it starts fresh there                                                                            |
+| Rule                    | When                                                                   | Then                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session.followup`      | The agent stops without reporting a result, or a gate fails            | Factory sends a follow-up in the same session quoting how the run ended or what failed, up to `followups` times (default 2)                |
+| `session.followups-out` | The follow-ups are used up                                             | The attempt fails; the next attempt is a fresh session with the earlier attempts' notes and kept work                                      |
+| `session.resume`        | A question is answered, a usage limit resets, or the factory restarts  | The same session goes on in the same worktree                                                                                              |
+| `session.pause`         | You pause a running job, on the page or with `factory pause <job>`     | Its agent and everything it started stop, detached processes included; the job keeps its session and worktree, spends no attempt and waits |
+| `session.unpause`       | You resume a paused job                                                | It takes its place in the queue and the same session goes on in the same worktree, told that what it had started was stopped               |
+| `session.never-saved`   | A session was never saved (the run stopped before the agent got going) | It starts over from the prompt in the same worktree, instead of failing the job                                                            |
+| `session.lost`          | A pinned, paused job moves to another worker                           | Its session is dropped and it starts fresh there                                                                                           |
 
 ## The event stream
 

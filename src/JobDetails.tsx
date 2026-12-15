@@ -40,7 +40,7 @@ export function JobDetails({
   const url = prUrl(job);
   const pr = url ? snapshot.prs[url] : undefined;
   const entries = jobEntries(job);
-  const asked = job.state === "blocked";
+  const asked = job.blocked === "asked";
   const tabs = [
     ...(job.image ? ["images"] : []),
     "summary",
@@ -149,7 +149,7 @@ function Summary({ job, snapshot, act }: { job: Job; snapshot: Snapshot; act: Ac
     (note) => note.kind === "step" && note.attempt === job.attempts.length + 1,
   );
   const question =
-    job.state === "blocked" ? job.notes.findLast((note) => note.kind === "ask") : undefined;
+    job.blocked === "asked" ? job.notes.findLast((note) => note.kind === "ask") : undefined;
   const url = prUrl(job);
 
   return (

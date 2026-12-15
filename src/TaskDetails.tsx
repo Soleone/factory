@@ -4,6 +4,7 @@ import {
   CircleHelpIcon,
   CircleIcon,
   CircleMinusIcon,
+  CirclePauseIcon,
   CircleXIcon,
   GitMergeIcon,
   GitPullRequestClosedIcon,
@@ -37,7 +38,14 @@ export const ATTENTION: Record<string, string> = {
 };
 
 /** Where a task is in its life, from a workwork candidate to a merged PR. */
-export type TaskState = Job["state"] | "candidate" | "review" | "merged" | "closed" | "unchanged";
+export type TaskState =
+  | Job["state"]
+  | "paused"
+  | "candidate"
+  | "review"
+  | "merged"
+  | "closed"
+  | "unchanged";
 
 const STATES = {
   candidate: {
@@ -59,6 +67,11 @@ const STATES = {
     Icon: CircleHelpIcon,
     icon: "text-warning",
     pill: "bg-warning text-background",
+  },
+  paused: {
+    Icon: CirclePauseIcon,
+    icon: "text-muted-foreground",
+    pill: "bg-muted text-muted-foreground",
   },
   // Neutral, so yellow stays for what blocks work: a question waiting for you.
   review: { Icon: GitPullRequestIcon, icon: "text-foreground", pill: "bg-muted text-foreground" },
@@ -133,6 +146,7 @@ export function StatePill({
  */
 export function taskState(job: Job | undefined, prs: Snapshot["prs"]): TaskState {
   if (!job) return "candidate";
+  if (job.blocked === "paused") return "paused";
   if (job.state !== "done" || job.image) return job.state;
   const url = prUrl(job);
   if (!url) return job.goal || job.of || job.attempts.at(-1)?.branch ? "done" : "unchanged";

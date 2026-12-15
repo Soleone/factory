@@ -71,6 +71,9 @@ export const api = {
     machine: boolean;
     images?: AgentImage[];
   }) => call<Job>("POST", "/api/jobs/own", job),
+  /** Stops a running job's agent, keeping its session and worktree for `resume`. */
+  pause: (id: string) => call("POST", `/api/jobs/${id}/pause`),
+  resume: (id: string) => call("POST", `/api/jobs/${id}/resume`),
   remove: (id: string) => call("POST", `/api/jobs/${id}/remove`),
   retry: (id: string) => call("POST", `/api/jobs/${id}/retry`),
   /** Answers the question a blocked job's agent asked, which picks its session up again, or else its oldest assumption. */

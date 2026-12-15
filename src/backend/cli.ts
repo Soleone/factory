@@ -39,7 +39,7 @@ import {
 import { run, type RunOptions } from "./loop.ts";
 import { createRepo } from "./repos.ts";
 import { exportGoal } from "./goalExport.ts";
-import { logPath, resumeWorker, turnOff, turnOn } from "./power.ts";
+import { logPath, pauseJob, resumeJob, resumeWorker, turnOff, turnOn } from "./power.ts";
 import { output, pidPath, readSettings, runningPid, STATE, writeSettings } from "./state.ts";
 import {
   openAssumptions,
@@ -101,6 +101,8 @@ const HELP: Record<string, string> = {
 Change the queue:
   factory move <job> <N>       put a queued pick at position N (1 is next) among the picks
   factory pin <job> [pin]      change what a queued job runs on; no pin: any free worker
+  factory pause <job>          stop a running job's agent and all it started; it keeps its session
+  factory resume <job>         and worktree, and goes on from there once resumed
   factory remove <job>...      take jobs out of the queue or the results, with their kept branches
   factory wait <job> [--timeout MIN]
                                block until the job is done, failed or blocked; exits 1 at the timeout
@@ -285,7 +287,12 @@ async function main(): Promise<void> {
   if (command === "tail") return tail();
   if (command === "add") return add(args, values);
   if (command === "serve") return void serve(STATE, count(values.port, "--port"), values.host);
-  if (command === "resume") return resume(need(args[0], "a worker"));
+  if (command === "pause") {
+    const id = need(args[0], "a job");
+    await pauseJob(STATE, id);
+    return console.log(`${id} paused; factory resume ${id} goes on with it`);
+  }
+  if (command === "resume") return resume(need(args[0], "a job or worker"));
   if (command === "stop") {
     const pid = await turnOff(STATE, values.kill);
     if (!pid) return console.log("already off");
@@ -759,15 +766,18 @@ function auto(onOrOff: string | undefined): void {
   console.log(`auto mode ${onOrOff}`);
 }
 
-function resume(worker: string): void {
-  resumeWorker(STATE, worker);
-  console.log(`${worker} resumes`);
+/** Worker ids end in a slot number, like claude#1; job ids never have a #. */
+function resume(id: string): void {
+  if (id.includes("#")) resumeWorker(STATE, id);
+  else resumeJob(STATE, id);
+  console.log(`${id} resumes`);
 }
 
 function status(): void {
   const pid = runningPid(STATE);
   const path = join(STATE, "status.json");
   const settings = readSettings(STATE);
+  const jobs = readJobs(STATE);
   console.log(`${pid ? `on (pid ${pid})` : "off"}, auto mode ${settings.auto.on ? "on" : "off"}`);
   if (pid && existsSync(path)) {
     const status: Status = JSON.parse(readFileSync(path, "utf8"));
@@ -793,7 +803,6 @@ function status(): void {
       }
     }
   }
-  const jobs = readJobs(STATE);
   const blocked = jobs.filter((job) => job.state === "blocked" && job.blocked === "asked");
   if (blocked.length) console.log(`waiting for your answer: ${blocked.length}`);
   for (const job of blocked)
@@ -801,6 +810,9 @@ function status(): void {
   const unset = jobs.filter((job) => job.state === "blocked" && job.blocked === "setup");
   if (unset.length) console.log(`waiting for setup: ${unset.length}`);
   for (const job of unset) console.log(`  ${line(job)}\n    ${job.why?.split("\n")[0] ?? ""}`);
+  const paused = jobs.filter((job) => job.blocked === "paused" && !job.goal);
+  if (paused.length) console.log(`paused: ${paused.length}`);
+  for (const job of paused) console.log(`  ${line(job)}`);
   const queued = jobs.filter((job) => job.state === "queued");
   console.log(`queue: ${queued.length}`);
   for (const job of queued.slice(0, 10)) console.log(`  ${line(job)}`);

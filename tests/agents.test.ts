@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { saveBlueprintParameters } from "../src/backend/blueprintParameters.ts";
 import { addJobs, addNote, answer, removeJob, retryJob } from "../src/backend/jobs.ts";
-import { readSettings, writeSettings } from "../src/backend/state.ts";
+import { pauseJob, resumeJob } from "../src/backend/power.ts";
+import { alive, readSettings, writeSettings } from "../src/backend/state.ts";
 import {
   scratch,
   sh,
@@ -12,6 +13,7 @@ import {
   setup,
   options,
   work,
+  status,
   RESULT,
   OK,
   report,
@@ -208,6 +210,43 @@ ${report(base.state, { kind: "ask", text: "A or B?" })}`,
     const turn = readFileSync(join(dirname(done.attempts[0].log), "turn-2.md"), "utf8");
     expect(turn).toContain("The user answered your question: A");
     expect(readFileSync(done.attempts[0].log, "utf8")).toBe("");
+  });
+
+  test("session.pause: pausing stops the agent and what it detached; resumed, the same session goes on in the same worktree", async () => {
+    const base = setup(["a"]);
+    const detached = join(scratch, `detached-${Date.now()}`);
+    // The detached process outlives the agent's own group, like a generator that runs for hours.
+    agents({
+      claude: `echo "args: $*"
+if [ -e half.txt ]; then ${RESULT}; exit 0; fi
+echo x > half.txt
+setsid sh -c 'echo $$ > ${detached}.new; mv ${detached}.new ${detached}; exec sleep 30' &
+sleep 30`,
+    });
+    const job = base.pick("a");
+    let pausing: Promise<void> | undefined;
+    const [paused] = await work(options(base), () => {
+      if (existsSync(detached)) pausing ??= pauseJob(base.state, job.id);
+      return status(base.state).workers[0].state === "idle" && pausing !== undefined;
+    });
+    await pausing;
+    expect(paused).toMatchObject({ state: "blocked", blocked: "paused", open: true, attempts: [] });
+    expect(alive(Number(readFileSync(detached, "utf8")))).toBe(false);
+
+    resumeJob(base.state, job.id);
+    const [done] = await work(options(base));
+    expect(done.attempts).toMatchObject([{ outcome: "done", turns: 2, followups: 0 }]);
+    const log = readFileSync(done.attempts[0].log, "utf8");
+    expect(log).toContain(`--resume ${done.attempts[0].session}`);
+    const turn = readFileSync(join(dirname(done.attempts[0].log), "turn-2.md"), "utf8");
+    expect(turn).toContain("has now resumed it");
+  });
+
+  test("session.unpause: only a paused job resumes, and only a running one pauses", async () => {
+    const base = setup(["a"]);
+    const job = base.pick("a");
+    await expect(pauseJob(base.state, job.id)).rejects.toThrow("isn't running");
+    expect(() => resumeJob(base.state, job.id)).toThrow("isn't paused");
   });
 
   test("ask.no-answer: a question nobody answers holds the job only so long, then the agent goes with its recommendation", async () => {

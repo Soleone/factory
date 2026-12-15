@@ -8,7 +8,7 @@
 | ------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `run.start`   | `factory start` (or `run` in the foreground), or Turn on | The factory works the queue until told to stop, until every pool is out, or until `--until`; with nothing to do it idles and wakes when jobs arrive |
 | `run.stop`    | `factory stop`, or Turn off                              | Nothing new starts; agents at work finish and their attempts are recorded, and their jobs stay in the queue as running until then                   |
-| `run.kill`    | `factory stop --kill`                                    | Agents are stopped and their jobs go back to the queue, their work kept                                                                             |
+| `run.kill`    | `factory stop --kill`                                    | Agents and everything they started are stopped and their jobs go back to the queue, their work kept                                                 |
 | `run.upgrade` | Factory or serve restarts while agents work              | The agents finish, and the restarted factory records them or resumes their sessions                                                                 |
 
 > Why: turning off means "start nothing new", not "throw away what's half done".
