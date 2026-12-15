@@ -1239,6 +1239,7 @@ function reporting(job: Job, { agent, model, effort }: Begun): string {
 You run headless for factory as job ${job.id}, and nobody watches live. Report through its CLI:
 
 - \`${factory} step "<what you're doing now>" [--done N --of M]\` at each meaningful step (not every command), so the user sees where you are.
+- When the job repeats the same work over a number of items (30 assets to make, 12 files to convert), run \`${factory} items 0 --of N\` once you know how many, then \`${factory} items <done>\` as each one is finished. The user sees that count first. It is only for items of one kind, never for the job's different steps.
 - \`${factory} note "<text>"\` records something worth knowing later: what you found, tried, or what's in the way. A few per job, not a play-by-play.
 - Decide for yourself wherever a reasonable engineer would. When the user might decide otherwise, run \`${factory} ask "<question>" --assume "<what you'll do>"\` and carry on with that; the user answers later, and a different answer becomes a job of its own.
 - Only for a decision too costly to guess (a data format, deleting things, anything public), run \`${factory} ask "<question, with the options and your recommendation>"\` without --assume and end there. Your work in this folder is kept, and you'll get the answer in this same session. Nobody may be around: after ${ASK_WAIT / MINUTE} minutes without an answer you'll be told to go with your recommendation.

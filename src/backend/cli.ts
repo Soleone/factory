@@ -10,6 +10,7 @@ import {
   addOwnJob,
   addNote,
   answer,
+  countItems,
   moveJob,
   pinJob,
   queueFollowup,
@@ -175,6 +176,9 @@ Run options (defaults from settings.json):
   job: `For the agent working a job (the job is $FACTORY_JOB, or --job ID):
   factory step "<what>" [--done N --of M]
                                progress in your own words; the job shows the latest
+  factory items <done> [--of N]
+                               how many of the job's items are finished, when it repeats the same
+                               work over N of them; give --of once, at the start
   factory note "<text>"        something worth knowing later
   factory ask "<question>" [--assume "<default>"]
                                a decision for the user; with --assume you carry on with the default,
@@ -270,6 +274,7 @@ async function main(): Promise<void> {
   if (command === "alone")
     return addNote(STATE, ownJob(values.job), { kind: "alone", text: text(args[0]) });
   if (command === "step") return step(args[0], values);
+  if (command === "items") return items(args[0], values);
   if (command === "goal") return goal(args, values);
   if (command === "result") return result(args[0], values);
   if (command === "review") return review(args[0], values.agent);
@@ -504,6 +509,12 @@ function step(
   addNote(STATE, ownJob(values.job), { kind: "step", text: text(what), done, of });
 }
 
+function items(done: string | undefined, values: { job?: string; of?: string }): void {
+  if (!/^\d+$/.test(done ?? "")) throw new Error("wants how many are finished, a whole number");
+  const of = values.of === undefined ? undefined : count(values.of, "--of");
+  countItems(STATE, ownJob(values.job), Number(done), of);
+}
+
 async function goal(
   args: string[],
   values: { repo?: string; project?: string; brief?: string; json?: boolean; out?: string },
@@ -714,7 +725,9 @@ function eventLine(event: Event, jobs: Map<string, Job>): string {
                 ? `waits: ${event.reason}`
                 : event.type === "block"
                   ? `blocked: ${event.reason}`
-                  : PAST[event.type];
+                  : event.type === "items"
+                    ? `${event.done} of ${event.of} items`
+                    : PAST[event.type];
   return `${clock(event.at)} ${id} ${job ? basename(job.item.repo) : ""} ${what}`.trimEnd();
 }
 
@@ -796,9 +809,10 @@ function status(): void {
       for (const worker of status.workers.filter((each) => each.pool === pool.name)) {
         const what =
           worker.job ?? (worker.until ? `until ${clock(worker.until)}` : (worker.reason ?? ""));
+        const items = itemsOf(jobs.find((job) => job.id === worker.job));
         const doing = worker.activity ? `  ${worker.activity}` : "";
         console.log(
-          `    ${worker.id.padEnd(20)} ${worker.state.padEnd(9)} ${what}${doing}  (since ${clock(worker.since)})`,
+          `    ${worker.id.padEnd(20)} ${worker.state.padEnd(9)} ${what}${items}${doing}  (since ${clock(worker.since)})`,
         );
       }
     }
@@ -821,8 +835,10 @@ function status(): void {
 
 function line(job: Job): string {
   const agent = job.agent ? ` [${job.agent}]` : "";
-  return `${job.id} ${job.source.padEnd(4)} ${basename(job.item.repo)} ${job.item.id}${agent}`;
+  return `${job.id} ${job.source.padEnd(4)} ${basename(job.item.repo)} ${job.item.id}${agent}${itemsOf(job)}`;
 }
+
+const itemsOf = (job?: Job) => (job?.items ? ` ${job.items.done}/${job.items.of}` : "");
 
 function report(all: boolean, run?: string): string {
   const jobs = readJobs(STATE);

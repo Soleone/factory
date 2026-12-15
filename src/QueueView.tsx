@@ -22,6 +22,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { clock, itemTitle, minutesSince } from "@/format";
+import { ItemCount, itemProgress } from "@/ItemCount";
 import { PinChip } from "@/PinMenu";
 import { ProviderLogo, providerOf, WorkerName } from "@/WorkerName";
 import { TierBadge } from "@/TierBadge";
@@ -238,7 +239,9 @@ function Running({
           )}
         </span>
       }
+      progress={itemProgress(job)}
     >
+      {job.items && <ItemCount items={job.items} />}
       {!job.image && (
         <Button
           variant="outline"
@@ -417,7 +420,9 @@ export function QueueView({
                   leading={<StateIcon state="paused" />}
                   title={details(job, !job.of)}
                   meta={jobMeta(job, byId)}
+                  progress={itemProgress(job)}
                 >
+                  {job.items && <ItemCount items={job.items} />}
                   <Button variant="outline" size="sm" onClick={() => act(() => api.resume(job.id))}>
                     <PlayIcon data-icon="inline-start" />
                     Resume

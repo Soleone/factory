@@ -15,6 +15,7 @@ import { PrBody, PrDiff, usePrDetails } from "@/PrReview";
 import { PrLine, TrainLine } from "@/PullRequest";
 import { About, AssumeAnswer, StateIcon, Task, TaskHeader, taskState } from "@/TaskDetails";
 import { Gallery } from "@/Images";
+import { ItemCount } from "@/ItemCount";
 import { TierBadge } from "@/TierBadge";
 
 /**
@@ -69,6 +70,7 @@ export function JobDetails({
   return (
     <>
       <TaskHeader item={item} state={state}>
+        {job.items && <ItemCount items={job.items} />}
         {pr && (
           <Button variant="outline" size="xs" className="ml-auto" onClick={() => setTab("diff")}>
             #{url!.split("/").at(-1)}

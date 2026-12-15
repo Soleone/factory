@@ -2,7 +2,17 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, test } from "vite-plus/test";
 import { saveBlueprintParameters } from "../src/backend/blueprintParameters.ts";
-import { addJobs, addNote, answer, removeJob, retryJob } from "../src/backend/jobs.ts";
+import {
+  addJobs,
+  addNote,
+  answer,
+  countItems,
+  endJob,
+  readJobs,
+  removeJob,
+  retryJob,
+  startJob,
+} from "../src/backend/jobs.ts";
 import { pauseJob, resumeJob } from "../src/backend/power.ts";
 import { alive, readSettings, writeSettings } from "../src/backend/state.ts";
 import {
@@ -247,6 +257,27 @@ sleep 30`,
     const job = base.pick("a");
     await expect(pauseJob(base.state, job.id)).rejects.toThrow("isn't running");
     expect(() => resumeJob(base.state, job.id)).toThrow("isn't paused");
+  });
+
+  test("report.items: the count keeps its total, and outlasts steps and a failed attempt", () => {
+    const base = setup(["a"]);
+    const job = base.pick("a");
+    startJob(base.state, job.id, "claude");
+    expect(() => countItems(base.state, job.id, 1)).toThrow("--of N");
+    countItems(base.state, job.id, 0, 30);
+    countItems(base.state, job.id, 12);
+    expect(() => countItems(base.state, job.id, 31)).toThrow("more than there are");
+    addNote(base.state, job.id, { kind: "step", text: "Generating characters" });
+    const at = new Date().toISOString();
+    endJob(base.state, job.id, {
+      run: "r",
+      agent: "claude",
+      start: at,
+      end: at,
+      outcome: "failed",
+      log: "",
+    });
+    expect(readJobs(base.state)[0]).toMatchObject({ state: "queued", items: { done: 12, of: 30 } });
   });
 
   test("ask.no-answer: a question nobody answers holds the job only so long, then the agent goes with its recommendation", async () => {

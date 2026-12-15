@@ -46,6 +46,7 @@ export type Event = { at: string } & (
   /** The open attempt waits: for the user's answer, its pool's limit to reset, or to run alone. */
   | { type: "pause"; id: string; reason: "asked" | "limited" | "alone" | "fault" }
   | { type: "block"; id: string; reason: Blocked; why?: string }
+  | { type: "items"; id: string; done: number; of: number }
   /** A replan's change to a job that hasn't started. */
   | { type: "update"; id: string; change: Change }
   /** What a waiting job runs on now, replacing its old pin. */
@@ -216,6 +217,7 @@ export function replay(events: Event[]): Job[] {
         event.change,
         event.change.item && { item: upgradeItem(event.change.item) },
       );
+    if (event.type === "items") job.items = { done: event.done, of: event.of };
     if (event.type === "prError") job.prError = event.error;
     if (event.type === "verify")
       job.unverified = event.need ? job.unverified.filter((need) => need !== event.need) : [];
@@ -711,6 +713,17 @@ export function addNote(state: string, id: string, note: NoteBody): void {
   // The train only takes jobs with a PR, and the job may have been removed since it boarded.
   if (AGENT_KINDS.includes(note.kind)) find(state, id, "running");
   append(state, { at: new Date().toISOString(), type: "note", id, note });
+}
+
+/** How many of its items a running job has finished; `of` stays as last given. */
+export function countItems(state: string, id: string, done: number, of?: number): void {
+  const { items } = find(state, id, "running");
+  const total = of ?? items?.of;
+  if (total === undefined) throw new Error("say how many there are first, with --of N");
+  if (done > total) throw new Error(`${done} of ${total} is more than there are`);
+  // An agent may report on a timer.
+  if (done === items?.done && total === items.of) return;
+  record(state, { type: "items", id, done, of: total });
 }
 
 const FINE = /^\s*(fine|ok|okay|yes|good|agreed)[.!]?\s*$/i;

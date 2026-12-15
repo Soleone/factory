@@ -28,7 +28,7 @@ export function Row({
   meta?: ReactNode;
   /** Blocks that can't sit in the description's paragraph, like a form. */
   below?: ReactNode;
-  /** How much of its time a running job has used, from 0 to 1, as a bar along the bottom. */
+  /** How much of its work is done, from 0 to 1, as a bar along the bottom. */
   progress?: number;
   /** Draws a bar along the left edge, like for what ended since the last visit. */
   marked?: boolean;

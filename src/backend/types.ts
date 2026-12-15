@@ -344,6 +344,8 @@ export type Job = Tuning & {
   escalations: number;
   /** The last merge, rebase or close of its PR from the page or CLI that failed, until the next try. */
   prError?: PrError;
+  /** How many of its items are finished, for a job that repeats the same work over a number of them. */
+  items?: { done: number; of: number };
   /** An attempt is under way, maybe paused for an answer, a limit or by the user; its agent's session continues. */
   open: boolean;
   /** Set for the page: its handed-off agent has exited, and the next run records what it did. */
