@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.9](https://github.com/Soleone/factory/compare/v0.8.8...v0.8.9) (2026-12-15)
+
+### Features
+
+* pause and resume a running job ([fe60f14](https://github.com/Soleone/factory/commit/fe60f144d23e1e21d2206929f2ad8c39c634cbeb))
+* show how many of a job's items are finished ([7c2bfc0](https://github.com/Soleone/factory/commit/7c2bfc0c67c70212bf1761fc1b206066673df3b8))
+
 ## [0.8.8](https://github.com/Soleone/factory/compare/v0.8.7...v0.8.8) (2026-12-14)
 
 ### Bug Fixes
