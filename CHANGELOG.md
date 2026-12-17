@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.10](https://github.com/Soleone/factory/compare/v0.8.9...v0.8.10) (2026-12-17)
+
+### Bug Fixes
+
+* **usage:** back off on Retry-After 0 and stop showing outdated quota ([9dd7c3e](https://github.com/Soleone/factory/commit/9dd7c3ee3cc637d246f2ffabfa99298ea5afd47e))
+
 ## [0.8.9](https://github.com/Soleone/factory/compare/v0.8.8...v0.8.9) (2026-12-15)
 
 ### Features
