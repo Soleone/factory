@@ -442,8 +442,8 @@ function Count({ n }: { n: number }) {
   return n > 0 ? <span className="font-normal text-muted-foreground tabular-nums">{n}</span> : null;
 }
 
-// Reads come every minute, so one this old means they're failing, most often on an expired token.
-const staleAt = (at: number) => (Date.now() - at > 3 * 60_000 ? at : undefined);
+// Reads come at least every 5 minutes, so one this old means they're failing: a rate limit or an expired token.
+const staleAt = (at: number) => (Date.now() - at > 7 * 60_000 ? at : undefined);
 // An old read may predate a reset, after which the window is whole again.
 const left = ({ used, resets }: Used): UsageWindow =>
   resets !== undefined && resets < Date.now() ? { left: 100 } : { left: 100 - used, resets };

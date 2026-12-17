@@ -8,6 +8,8 @@ import type { ReadUsage, USAGE_POOLS, Usage, UsageWindow } from "./types.ts";
 const CLAUDE = "https://api.anthropic.com/api/oauth/usage";
 const CODEX = "https://chatgpt.com/backend-api/wham/usage";
 const MINUTE = 60_000;
+// Anthropic's endpoint rate limits sustained polling.
+const refreshInterval = (pool: string) => (pool === "openai-codex" ? MINUTE : 5 * MINUTE);
 const jitter = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 
 class UsageRateLimit extends Error {
@@ -17,7 +19,8 @@ class UsageRateLimit extends Error {
     super("usage endpoint answered 429");
     const value = retryAfter ?? "";
     const at = /^\d+$/.test(value) ? Date.now() + Number(value) * 1000 : Date.parse(value);
-    this.retryAt = Number.isFinite(at) ? at : null;
+    // Anthropic sends Retry-After: 0 while still limited. Treat it as no hint, so the backoff applies.
+    this.retryAt = at > Date.now() ? at : null;
   }
 }
 
@@ -68,7 +71,7 @@ export function readUsage(pool: string): Promise<ReadUsage> {
     .then(
       (fresh) => {
         const at = Date.now();
-        entry.refreshAt = at + MINUTE + jitter(0, 10_000);
+        entry.refreshAt = at + refreshInterval(pool) + jitter(0, 10_000);
         entry.rateLimits = 0;
         return { ...fresh, at };
       },
